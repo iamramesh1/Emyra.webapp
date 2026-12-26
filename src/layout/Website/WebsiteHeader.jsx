@@ -282,6 +282,7 @@ import "./website.css";
 
 import cartService from "../../services/cartService";
 import productService, { getProductCategories } from "../../services/productService";
+import { categoryUrl } from "../../services/productUrl";
 import storeDetails from "../../config/storeDetails";
 
 import {
@@ -292,6 +293,7 @@ import {
 const WebsiteHeader = () => {
 
   const [query, setQuery] = useState("");
+  const [headerHidden, setHeaderHidden] = useState(false);
 
   const [cartCount, setCartCount] = useState(0);
   const [catalogCategories, setCatalogCategories] = useState([]);
@@ -324,6 +326,57 @@ const WebsiteHeader = () => {
         console.error("Failed to load navigation categories:", error);
       });
     return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    let lastScrollY = window.scrollY;
+    let lastDirection = 0;
+    let directionDistance = 0;
+    let animationFrame = 0;
+
+    const handleScroll = () => {
+      if (animationFrame) return;
+      animationFrame = window.requestAnimationFrame(() => {
+        animationFrame = 0;
+        const currentScrollY = Math.max(0, window.scrollY);
+        const delta = currentScrollY - lastScrollY;
+
+        if (currentScrollY <= 80) {
+          setHeaderHidden(false);
+          lastDirection = 0;
+          directionDistance = 0;
+        } else if (delta !== 0) {
+          const direction = Math.sign(delta);
+          directionDistance = direction === lastDirection
+            ? directionDistance + Math.abs(delta)
+            : Math.abs(delta);
+          lastDirection = direction;
+
+          if (directionDistance >= 12) {
+            if (direction < 0) {
+              setHeaderHidden(false);
+            } else {
+              const header = document.querySelector(".website-header");
+              if (!header?.contains(document.activeElement)) setHeaderHidden(true);
+            }
+            directionDistance = 0;
+          }
+        }
+
+        lastScrollY = currentScrollY;
+      });
+    };
+    const handleKeyDown = (event) => {
+      if (event.key === "Tab") setHeaderHidden(false);
+    };
+
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("scroll", handleScroll);
+      window.removeEventListener("keydown", handleKeyDown);
+      if (animationFrame) window.cancelAnimationFrame(animationFrame);
+    };
   }, []);
 
 
@@ -385,7 +438,7 @@ const WebsiteHeader = () => {
 
 
   return (
-    <header className="website-header">
+    <header className={`website-header${headerHidden ? " is-hidden" : ""}`}>
       <div className="header-contact-bar">
         <span><FaMapMarkerAlt /> {storeDetails.address}</span>
         <a href={`tel:${storeDetails.phone}`}><FaPhoneAlt /> {storeDetails.phone}</a>
@@ -526,7 +579,7 @@ const WebsiteHeader = () => {
 
         {catalogCategories.map((category) => {
           return (
-            <Link key={category} to={`/products?category=${encodeURIComponent(category)}`}>
+            <Link key={category} to={categoryUrl(category)}>
               {category}
             </Link>
           );

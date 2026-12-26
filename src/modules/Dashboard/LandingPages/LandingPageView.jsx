@@ -1,82 +1,18 @@
-// src/pages/landing/LandingPageView.jsx   (route: /p/:slug  - must be PUBLIC, outside auth/admin layout)
+// src/modules/Dashboard/LandingPages/LandingPageView.jsx   (route: /p/:slug - must be PUBLIC, outside auth/admin layout)
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link, useParams, useSearchParams } from "react-router-dom";
+import { useParams, useSearchParams } from "react-router-dom";
 import landingPageService from "../../../services/landingPageService";
+import LandingPageRenderer from "./LandingPageRenderer";
+import { clip, mapProductForLanding, mergeProduct, normalizePublic, productFromPage } from "./landingPageModel";
 import "./LandingPageView.css";
 
 const MB = 1024 * 1024;
 
-/* ---------------------------------------------------------------- helpers */
-const pick = (obj, ...keys) => {
-  for (const key of keys) if (obj?.[key] !== undefined && obj?.[key] !== null) return obj[key];
-  return undefined;
-};
-const asList = (value) => {
-  if (Array.isArray(value)) return value;
-  if (typeof value === "string" && value.trim()) {
-    try { const parsed = JSON.parse(value); return Array.isArray(parsed) ? parsed : []; } catch { return []; }
-  }
-  return [];
-};
 const gid = (value) => String(value ?? "").toLowerCase();
 const apiMessage = (error, fallback) => {
   const data = error?.response?.data;
   return data?.message || (data?.errors && Object.values(data.errors).flat()[0]) || error?.message || fallback;
 };
-
-// Works for both the API response (PascalCase/camelCase) and the admin preview payload.
-function normalize(raw) {
-  const ratings = {};
-  asList(pick(raw, "ProductRatings", "productRatings")).forEach((r) => {
-    ratings[gid(pick(r, "ProductId", "productId"))] = {
-      avg: Number(pick(r, "AverageRating", "averageRating")) || 0,
-      count: Number(pick(r, "ReviewCount", "reviewCount")) || 0,
-    };
-  });
-
-  return {
-    title: pick(raw, "Title", "title") || "",
-    description: pick(raw, "Description", "description") || "",
-    bg: pick(raw, "BackgroundColor", "backgroundColor") || "#f5f5f7",
-    fg: pick(raw, "TextColor", "textColor") || "#1d1d1f",
-    btn: pick(raw, "ButtonColor", "buttonColor") || "#0071e3",
-    ratings,
-    slides: asList(pick(raw, "Slides", "slides")).map((s) => ({
-      eyebrow: pick(s, "Eyebrow", "eyebrow") || "",
-      title: pick(s, "Title", "title") || "",
-      description: pick(s, "Description", "description") || "",
-      imageUrl: pick(s, "ImageUrl", "imageUrl") || "",
-      imageAlt: pick(s, "ImageAlt", "imageAlt") || "",
-      imageHeight: Number(pick(s, "ImageHeight", "imageHeight")) || 620,
-      imageFit: pick(s, "ImageFit", "imageFit") || "cover",
-      productId: gid(pick(s, "ProductId", "productId")),
-      buttonLabel: pick(s, "ButtonLabel", "buttonLabel") || "Buy now",
-    })),
-    products: asList(pick(raw, "ProductContents", "productContents")).map((c) => ({
-      productId: gid(pick(c, "ProductId", "productId")),
-      description: pick(c, "Description", "description") || "",
-      gallery: asList(pick(c, "GalleryImages", "galleryImages")),
-      videoUrl: pick(c, "VideoUrl", "videoUrl") || "",
-      highlights: asList(pick(c, "Highlights", "highlights")),
-      sections: asList(pick(c, "Sections", "sections")).map((x) => ({
-        title: pick(x, "Title", "title") || "",
-        content: pick(x, "Content", "content") || "",
-      })),
-    })),
-    reviews: asList(pick(raw, "Reviews", "reviews")).map((r) => ({
-      id: pick(r, "Id", "id"),
-      productId: gid(pick(r, "ProductId", "productId")),
-      name: pick(r, "ReviewerName", "reviewerName") || "Customer",
-      rating: Number(pick(r, "Rating", "rating")) || 0,
-      comment: pick(r, "Comment", "comment") || "",
-      images: asList(pick(r, "ImageUrls", "imageUrls")),
-      videoUrl: pick(r, "VideoUrl", "videoUrl") || "",
-      date: pick(r, "CreatedDate", "createdDate"),
-    })),
-  };
-}
-
-const checkoutUrl = (productId) => `/checkout?productId=${encodeURIComponent(productId)}`;
 
 /* ------------------------------------------------------------------ stars */
 function Stars({ value, size = 18 }) {
@@ -93,72 +29,11 @@ function Stars({ value, size = 18 }) {
 function RatingSummary({ rating }) {
   if (!rating || !rating.count) return <span className="lp-muted">No reviews yet</span>;
   return (
-    <span className="lp-rating-inline">
+    <a className="lp-rating-inline" href="#reviews" style={{ color: "inherit", textDecoration: "none" }}>
       <Stars value={rating.avg} size={16} />
       <strong>{rating.avg.toFixed(1)}</strong>
       <span className="lp-muted">({rating.count} {rating.count === 1 ? "review" : "reviews"})</span>
-    </span>
-  );
-}
-
-/* -------------------------------------------------------------- slideshow */
-function Slideshow({ slides, ratings }) {
-  const [index, setIndex] = useState(0);
-  const [paused, setPaused] = useState(false);
-
-  useEffect(() => {
-    if (paused || slides.length < 2) return undefined;
-    const timer = setInterval(() => setIndex((i) => (i + 1) % slides.length), 6000);
-    return () => clearInterval(timer);
-  }, [paused, slides.length]);
-
-  if (!slides.length) return null;
-  const slide = slides[index];
-
-  return (
-    <section
-      className="lp-hero"
-      aria-roledescription="carousel"
-      onMouseEnter={() => setPaused(true)}
-      onMouseLeave={() => setPaused(false)}
-      onFocus={() => setPaused(true)}
-      onBlur={() => setPaused(false)}
-    >
-      <div className="lp-hero-copy">
-        {slide.eyebrow && <p className="lp-eyebrow">{slide.eyebrow}</p>}
-        <h2>{slide.title}</h2>
-        {slide.description && <p className="lp-lede">{slide.description}</p>}
-        {slide.productId && (
-          <>
-            <RatingSummary rating={ratings[slide.productId]} />
-            <div className="lp-actions">
-              <Link className="lp-btn" to={checkoutUrl(slide.productId)}>{slide.buttonLabel}</Link>
-              <a className="lp-btn lp-btn-ghost" href={`#product-${slide.productId}`}>Details &amp; reviews</a>
-            </div>
-          </>
-        )}
-      </div>
-
-      <img
-        key={index}
-        className="lp-hero-img"
-        src={slide.imageUrl}
-        alt={slide.imageAlt || slide.title}
-        style={{ height: `min(${slide.imageHeight}px, 70vh)`, objectFit: slide.imageFit }}
-      />
-
-      {slides.length > 1 && (
-        <div className="lp-dots">
-          {slides.map((s, i) => (
-            <button
-              key={i} type="button" className={i === index ? "active" : ""}
-              aria-label={`Show slide ${i + 1}: ${s.title}`} aria-current={i === index}
-              onClick={() => setIndex(i)}
-            />
-          ))}
-        </div>
-      )}
-    </section>
+    </a>
   );
 }
 
@@ -264,73 +139,34 @@ function ReviewForm({ slug, productId, disabled, onPosted }) {
   );
 }
 
-/* -------------------------------------------------------- product section */
-function ProductSection({ slug, product, title, buttonLabel, rating, reviews, preview, onPosted }) {
-  const [activeImage, setActiveImage] = useState(0);
-  const gallery = product?.gallery || [];
-
+/* ------------------------------------------------------- reviews section */
+function ReviewsSection({ slug, productId, rating, reviews, preview, onPosted }) {
   return (
-    <section className="lp-product" id={`product-${product.productId}`}>
-      <header className="lp-product-head">
+    <div className="lp-reviews">
+      <h2>Customer reviews</h2>
+      {rating?.count > 0 && <div style={{ marginBottom: 24 }}><RatingSummary rating={rating} /></div>}
+      <div className="lp-reviews-grid">
         <div>
-          <h3>{title}</h3>
-          <RatingSummary rating={rating} />
-        </div>
-        <Link className="lp-btn" to={checkoutUrl(product.productId)}>{buttonLabel}</Link>
-      </header>
-
-      <div className="lp-product-grid">
-        {gallery.length > 0 && (
-          <div className="lp-gallery">
-            <img className="lp-gallery-main" src={gallery[activeImage] || gallery[0]} alt={`${title} photo ${activeImage + 1}`} />
-            {gallery.length > 1 && (
-              <div className="lp-gallery-strip">
-                {gallery.map((url, i) => (
-                  <button key={`${url}-${i}`} type="button" className={i === activeImage ? "active" : ""} aria-label={`Show photo ${i + 1}`} onClick={() => setActiveImage(i)}>
-                    <img src={url} alt="" />
-                  </button>
-                ))}
+          {reviews.length === 0 && <p className="lp-muted">Be the first to review this product.</p>}
+          {reviews.map((r) => (
+            <article key={r.id} className="lp-review">
+              <div className="lp-review-top">
+                <Stars value={r.rating} size={15} /><strong>{r.name}</strong>
+                {r.date && <time className="lp-muted" dateTime={r.date}>{new Date(r.date).toLocaleDateString()}</time>}
               </div>
-            )}
-          </div>
-        )}
-        <div className="lp-product-text">
-          {product.description && <p className="lp-lede">{product.description}</p>}
-          {product.highlights.length > 0 && <ul className="lp-highlights">{product.highlights.map((h, i) => <li key={i}>{h}</li>)}</ul>}
-        </div>
-      </div>
-
-      {product.videoUrl && <video className="lp-video" src={product.videoUrl} controls preload="metadata" playsInline />}
-
-      {product.sections.map((section, i) => (
-        <div className="lp-section" key={i}>
-          <h4>{section.title}</h4>
-          <p>{section.content}</p>
-        </div>
-      ))}
-
-      <div className="lp-reviews">
-        <h3>Customer reviews</h3>
-        <div className="lp-reviews-grid">
-          <div>
-            {reviews.length === 0 && <p className="lp-muted">Be the first to review this product.</p>}
-            {reviews.map((r) => (
-              <article key={r.id} className="lp-review">
-                <div className="lp-review-top"><Stars value={r.rating} size={15} /><strong>{r.name}</strong>
-                  {r.date && <time className="lp-muted" dateTime={r.date}>{new Date(r.date).toLocaleDateString()}</time>}
+              {r.comment && <p>{r.comment}</p>}
+              {r.images.length > 0 && (
+                <div className="lp-thumbs">
+                  {r.images.map((url, i) => <a key={i} href={url} target="_blank" rel="noreferrer"><img src={url} alt={`Photo from ${r.name}`} /></a>)}
                 </div>
-                {r.comment && <p>{r.comment}</p>}
-                {r.images.length > 0 && (
-                  <div className="lp-thumbs">{r.images.map((url, i) => <a key={i} href={url} target="_blank" rel="noreferrer"><img src={url} alt={`Photo from ${r.name}`} /></a>)}</div>
-                )}
-                {r.videoUrl && <video className="lp-review-video" src={r.videoUrl} controls preload="metadata" playsInline />}
-              </article>
-            ))}
-          </div>
-          <ReviewForm slug={slug} productId={product.productId} disabled={preview} onPosted={onPosted} />
+              )}
+              {r.videoUrl && <video className="lp-review-video" src={r.videoUrl} controls preload="metadata" playsInline />}
+            </article>
+          ))}
         </div>
+        <ReviewForm slug={slug} productId={productId} disabled={preview} onPosted={onPosted} />
       </div>
-    </section>
+    </div>
   );
 }
 
@@ -339,7 +175,8 @@ export default function LandingPageView() {
   const { slug } = useParams();
   const [params] = useSearchParams();
   const preview = params.get("preview") === "1";
-  const [page, setPage] = useState(null);
+  const [data, setData] = useState(null);       // { page, ratings, reviews }
+  const [product, setProduct] = useState(null); // live product: price, colours, sizes, stock
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
 
@@ -352,7 +189,7 @@ export default function LandingPageView() {
       } else {
         raw = await landingPageService.getPublished(slug);
       }
-      setPage(normalize(raw));
+      setData(normalizePublic(raw));
       setError("");
     } catch (e) {
       setError(e?.response?.status === 404 ? "This page isn't available." : apiMessage(e, "We couldn't load this page."));
@@ -362,47 +199,68 @@ export default function LandingPageView() {
   }, [slug, preview]);
 
   useEffect(() => { void Promise.resolve().then(load); }, [load]);
-  useEffect(() => { if (page?.title) document.title = page.title; }, [page?.title]);
 
-  // One detail section per distinct product used by the slides.
-  const productBlocks = useMemo(() => {
-    if (!page) return [];
-    const seen = new Set();
-    return page.slides
-      .filter((s) => s.productId && !seen.has(s.productId) && seen.add(s.productId))
-      .map((s) => ({
-        slide: s,
-        product: page.products.find((p) => p.productId === s.productId)
-          || { productId: s.productId, description: "", gallery: [], videoUrl: "", highlights: [], sections: [] },
-      }));
+  const page = data?.page;
+  const productId = page?.productId;
+
+  // live product data (price, variations, stock). If it fails the page still works without them.
+  useEffect(() => {
+    if (!productId) return undefined;
+    let active = true;
+    landingPageService.getProduct(productId)
+      .then((raw) => { if (active) setProduct(raw ? mapProductForLanding(raw) : null); })
+      .catch(() => { if (active) setProduct(null); });
+    return () => { active = false; };
+  }, [productId]);
+
+  // options and price: the live product when it can be read, otherwise the copy saved with the page
+  const shownProduct = useMemo(
+    () => (page?.productId ? mergeProduct(product, productFromPage(page)) : null),
+    [page, product]
+  );
+
+  // browser tab title and search description
+  useEffect(() => {
+    if (!page) return;
+    document.title = clip(page.title, 99);
+    if (page.description) {
+      let meta = document.querySelector('meta[name="description"]');
+      if (!meta) { meta = document.createElement("meta"); meta.name = "description"; document.head.appendChild(meta); }
+      meta.content = clip(page.description, 160);
+    }
   }, [page]);
+
+  // Where "Buy now" goes. Checkout receives the product and, for variations, the chosen variant.
+  const getBuyTo = useCallback((variant) => {
+    const base = `/checkout?productId=${encodeURIComponent(productId)}`;
+    return variant?.id ? `${base}&variantId=${encodeURIComponent(variant.id)}` : base;
+  }, [productId]);
 
   if (loading) return <main className="lp-state">Loading…</main>;
   if (error) return <main className="lp-state" role="alert">{error}</main>;
 
+  const key = gid(productId);
+  const rating = data.ratings[key];
+
   return (
-    <div className="lp-page" style={{ "--lp-bg": page.bg, "--lp-fg": page.fg, "--lp-btn": page.btn }}>
+    <div className="lp-root">
       {preview && <div className="lp-preview-bar">Preview of your unsaved draft</div>}
-      <header className="lp-intro">
-        <h1>{page.title}</h1>
-        {page.description && <p className="lp-lede">{page.description}</p>}
-      </header>
-
-      <Slideshow slides={page.slides} ratings={page.ratings} />
-
-      {productBlocks.map(({ slide, product }) => (
-        <ProductSection
-          key={product.productId}
-          slug={slug}
-          product={product}
-          title={slide.title}
-          buttonLabel={slide.buttonLabel}
-          rating={page.ratings[product.productId]}
-          reviews={page.reviews.filter((r) => r.productId === product.productId)}
-          preview={preview}
-          onPosted={load}
-        />
-      ))}
+      <LandingPageRenderer
+        page={page}
+        product={shownProduct}
+        getBuyTo={getBuyTo}
+        ratingSlot={productId ? <RatingSummary rating={rating} /> : null}
+        reviewsSlot={productId ? (
+          <ReviewsSection
+            slug={slug}
+            productId={productId}
+            rating={rating}
+            reviews={data.reviews.filter((r) => r.productId === key)}
+            preview={preview}
+            onPosted={load}
+          />
+        ) : null}
+      />
     </div>
   );
 }

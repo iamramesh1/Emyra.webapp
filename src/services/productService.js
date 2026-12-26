@@ -1,5 +1,6 @@
 import env from "../config/env";
 import publicApiClient from "./publicapiClient";
+import { getProductStock } from "./productStock";
 
 let productsRequest;
 
@@ -25,13 +26,22 @@ function resolveImageUrl(value) {
     ? `/ProductImages/${diskPath[1].split(/[\\/]/).map(encodeURIComponent).join("/")}`
     : rawPath.replace(/\\/g, "/");
   try {
-    const imageUrl = new URL(path, `${new URL(env.DIGITAL_API_URL).origin}/`);
+    const apiOrigin = new URL(env.DIGITAL_API_URL).origin;
+    const assetUrl = new URL(path, `${apiOrigin}/`);
+    const isUploadedProductMedia = /^\/uploads\/product-(?:images|videos)\//i.test(assetUrl.pathname);
+    if (isUploadedProductMedia) {
+      // Upload URLs in existing product records may point at the storefront host.
+      return new URL(`${assetUrl.pathname}${assetUrl.search}${assetUrl.hash}`, `${apiOrigin}/`).toString();
+    }
+    const imageUrl = new URL(path, `${apiOrigin}/`);
     if (/\/(?:product)?images\/?$/i.test(imageUrl.pathname)) return "";
     return imageUrl.toString();
   } catch {
     return path;
   }
 }
+
+export const resolveProductImageUrl = resolveImageUrl;
 
 function imageValues(value) {
   if (!value) return [];
@@ -58,6 +68,62 @@ function imageUrlOf(image) {
   );
 }
 
+function arrayValue(value) {
+  if (Array.isArray(value)) return value;
+  if (typeof value !== "string" || !value.trim()) return [];
+  try {
+    const parsed = JSON.parse(value);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function normalizeVariantType(value, variants) {
+  const type = String(value ?? "").toLowerCase().replace(/[^a-z]/g, "");
+  if (type === "colour" || type === "color") return "Colour";
+  if (type === "coloursize" || type === "colorsize") return "ColourSize";
+  if (type === "numberofitems") return "NumberOfItems";
+  if (type === "style") return "Style";
+  if (type === "combo") return "Combo";
+  if (type && type !== "none") return value;
+  if (!variants.length) return "None";
+  const hasColour = variants.some((variant) => variant.Colour ?? variant.colour ?? variant.Color ?? variant.color);
+  const hasSize = variants.some((variant) => variant.Size ?? variant.size);
+  if (hasColour && hasSize) return "ColourSize";
+  if (hasColour) return "Colour";
+  if (variants.some((variant) => variant.Style ?? variant.style)) return "Style";
+  if (variants.some((variant) => variant.ItemCount ?? variant.itemCount)) return "NumberOfItems";
+  return "None";
+}
+
+function normalizeVariants(value) {
+  return arrayValue(value).map((variant) => {
+    const images = [
+      variant.ImageUrls,
+      variant.imageUrls,
+      variant.Images,
+      variant.images,
+      variant.VariantImages,
+      variant.variantImages,
+    ].flatMap(imageValues).map(imageUrlOf).filter(Boolean);
+    return {
+      ...variant,
+      id: variant.id ?? variant.Id ?? variant.VariantId ?? variant.variantId ?? variant.ProductVariantId ?? variant.productVariantId,
+      sku: variant.sku ?? variant.SKU ?? variant.Sku ?? "",
+      colour: variant.colour ?? variant.Colour ?? variant.color ?? variant.Color ?? "",
+      size: variant.size ?? variant.Size ?? "",
+      style: variant.style ?? variant.Style ?? "",
+      itemCount: variant.itemCount ?? variant.ItemCount ?? 0,
+      price: variant.price ?? variant.Price ?? 0,
+      mrp: variant.mrp ?? variant.MRP ?? variant.Mrp ?? 0,
+      stock: variant.stock ?? variant.Stock ?? null,
+      imageUrls: [...new Set(images)],
+      images: [...new Set(images)],
+    };
+  });
+}
+
 function catalogName(value) {
   if (typeof value === "string") return value.trim();
   return String(
@@ -72,9 +138,12 @@ function catalogName(value) {
 }
 
 function normalizeProduct(product) {
+  const variants = normalizeVariants(product.Variants ?? product.variants);
   const imageSources = [
     product.ImageUrls,
     product.imageUrls,
+    product.ProductImageUrls,
+    product.productImageUrls,
     product.ProductImages,
     product.productImages,
     product.Images,
@@ -111,8 +180,22 @@ function normalizeProduct(product) {
       product.subcategory ??
       product.Subcategory
     ),
+    parentSubCategory: catalogName(
+      product.parentSubCategory ??
+      product.ParentSubCategory ??
+      product.parentSubcategory ??
+      product.ParentSubcategory
+    ),
     price: product.price ?? product.Price ?? 0,
+    mrp: product.mrp ?? product.MRP ?? product.Mrp ?? 0,
+    ratingAverage: Number(product.ratingAverage ?? product.RatingAverage ?? product.rating?.rate) || 0,
+    ratingCount: Number(product.ratingCount ?? product.RatingCount ?? product.rating?.count) || 0,
+    stock: getProductStock({ ...product, variants }),
+    variantType: normalizeVariantType(product.variantType ?? product.VariantType, variants),
+    variants,
+    videoUrl: resolveImageUrl(product.videoUrl ?? product.VideoUrl ?? ""),
     longDescription: product.longDescription ?? product.LongDescription ?? "",
+    createdAt: product.createdAt ?? product.CreatedAt ?? product.createdDate ?? product.CreatedDate ?? "",
     imageUrls,
     images: imageUrls,
     image: imageUrls[0] ?? "",
@@ -130,6 +213,46 @@ function normalizeProductRows(response) {
   return rows.map(normalizeProduct);
 }
 
+// function normalizeReview(review) {
+//   return {
+//     id: review.id ?? review.Id ?? "",
+//     reviewerName: review.reviewerName ?? review.ReviewerName ?? "Customer",
+//     rating: Number(review.rating ?? review.Rating) || 0,
+//     comment: review.comment ?? review.Comment ?? "",
+//     imageUrls: arrayValue(review.imageUrls ?? review.ImageUrls)
+//       .filter((url) => typeof url === "string")
+//       .map(resolveImageUrl)
+//       .filter(Boolean),
+//     videoUrl: resolveImageUrl(review.videoUrl ?? review.VideoUrl ?? ""),
+//     createdDate: review.createdDate ?? review.CreatedDate ?? "",
+//   };
+// }
+function normalizeReview(review) {
+  return {
+    id: review.id ?? review.Id ?? "",
+    productId: review.productId ?? review.ProductId ?? "",
+    reviewerName:
+      review.reviewerName ?? review.ReviewerName ?? "Customer",
+
+    rating: Number(review.rating ?? review.Rating) || 0,
+
+    comment: review.comment ?? review.Comment ?? "",
+
+    imageUrls: arrayValue(
+      review.imageUrls ?? review.ImageUrls
+    )
+      .filter((url) => typeof url === "string")
+      .map(resolveImageUrl)
+      .filter(Boolean),
+
+    videoUrl: resolveImageUrl(
+      review.videoUrl ?? review.VideoUrl ?? ""
+    ),
+
+    createdDate:
+      review.createdDate ?? review.CreatedDate ?? "",
+  };
+}
 export const getProductCategory = (product) =>
   String(product.category ?? product.Category ?? "").trim();
 
@@ -198,9 +321,15 @@ const productService = {
 
     // The current detail endpoint only returns Imageurl (sometimes just the
     // image directory); the catalogue endpoint includes the product's images.
-    const catalogueProduct = (await this.getProducts()).find(
-      (item) => String(item.id) === String(product.id ?? id)
-    );
+    let catalogueProduct;
+    try {
+      catalogueProduct = (await this.getProducts()).find(
+        (item) => String(item.id) === String(product.id ?? id)
+      );
+    } catch (error) {
+      console.warn("Could not load catalogue images for the product detail:", error);
+      return product;
+    }
     if (!catalogueProduct?.imageUrls?.length) return product;
 
     return {
@@ -211,6 +340,86 @@ const productService = {
       imageurl: catalogueProduct.imageUrls[0],
     };
   },
+
+  // async getProductReviews(id) {
+  //   const payload = getPayload(
+  //     await publicApiClient.get(`/product/GetReviews/public/${encodeURIComponent(id)}/reviews`)
+  //   );
+  //   const reviews = payload?.reviews ?? payload?.Reviews;
+  //   if (!Array.isArray(reviews)) {
+  //     throw new Error("The product reviews API returned an invalid response.");
+  //   }
+  //   const ratingCount = payload.ratingCount ?? payload.RatingCount;
+  //   return {
+  //     ratingAverage: Number(payload.ratingAverage ?? payload.RatingAverage) || 0,
+  //     ratingCount: ratingCount === undefined || ratingCount === null ? reviews.length : Number(ratingCount) || 0,
+  //     reviews: reviews.map(normalizeReview),
+  //   };
+  // },
+
+//   async addProductReview(id, review) {
+//     const payload = getPayload(
+//       await publicApiClient.post(
+//         `/product/productreviews/${encodeURIComponent(id)}`,
+//         review
+//       )
+//     );
+//     const created = payload?.review ?? payload?.Review ?? payload;
+//     if (!created || typeof created !== "object" || Array.isArray(created)) {
+//       throw new Error("The product review API returned an invalid response.");
+//     }
+//     return normalizeReview({
+//       ...review,
+//       ...created,
+//       createdDate: created.createdDate ?? created.CreatedDate ?? new Date().toISOString(),
+//     });
+//   },
+// };
+  async addProductReview(id, review) {
+  const payload = getPayload(
+    await publicApiClient.post(
+      `/product/AddproductReview/${encodeURIComponent(id)}`,
+      review
+    )
+  );
+
+  return {
+    id: payload?.id ?? payload?.Id ?? "",
+    productId: id,
+    reviewerName: review.reviewerName,
+    rating: review.rating,
+    comment: review.comment,
+    imageUrls: review.imageUrls ?? [],
+    videoUrl: review.videoUrl ?? "",
+    createdDate: new Date().toISOString()
+  };
+},
+async getProductReviews(id) {
+  const payload = getPayload(
+    await publicApiClient.get(
+      `/product/GetAllReviews/${encodeURIComponent(id)}`
+    )
+  );
+
+  const reviews = Array.isArray(payload)
+    ? payload
+    : payload?.reviews ?? payload?.Reviews ?? [];
+
+  if (!Array.isArray(reviews)) {
+    throw new Error("Invalid product reviews response.");
+  }
+
+  return {
+    reviews: reviews.map(normalizeReview),
+    ratingCount: Number(payload?.ratingCount ?? reviews.length),
+    ratingAverage: Number(payload?.ratingAverage) ||
+      (reviews.length
+        ? reviews.reduce((sum, r) =>
+            sum + (Number(r.Rating ?? r.rating) || 0), 0
+          ) / reviews.length
+        : 0)
+  };
+},
 };
 
 export default productService;

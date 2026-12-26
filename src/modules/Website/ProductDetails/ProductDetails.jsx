@@ -1,227 +1,228 @@
-// import React, { useEffect, useState } from "react";
-// import { useParams, Link } from "react-router-dom";
-// import { FaStar, FaShoppingCart, FaBolt, FaHeart, FaArrowLeft } from "react-icons/fa";
-// import productService from "../../../services/productService";
-// import cartService from "../../../services/cartService";
-// import { showSuccess } from "../../../shared/utils/alert";
-
-// const ProductDetails = () => {
-//   const { id } = useParams();
-//   const [product, setProduct] = useState(null);
-//   const [loading, setLoading] = useState(true);
-//   const [qty, setQty] = useState(1);
-
-//   useEffect(() => {
-//     productService.getProduct(id)
-//       .then(data => setProduct(data))
-//       .catch(console.error)
-//       .finally(() => setLoading(false));
-//   }, [id]);
-
-//   const addToCart = () => {
-//     for (let i = 0; i < qty; i++) 
-//       cartService.addToCart(product);
-//     //showSuccess("Added to Cart", `${qty}x ${product.data.ShortDescription?.slice(0, 30)}... added!`);
-//   };
-
-//   if (loading) return (
-//     <div style={{ display: "flex", alignItems: "center", justifyContent: "center", minHeight: "60vh", color: "var(--text2)" }}>
-//       Loading product.data...
-//     </div>
-//   );
-//   if (!product) return (
-//     <div style={{ textAlign: "center", padding: "80px", color: "var(--text2)" }}>
-//       <h2>Product not found</h2>
-//       <Link to="/products" style={{ color: "var(--accent)", marginTop: 16, display: "inline-block" }}>← Back to Products</Link>
-//     </div>
-//   );
-
-//   const discount = Math.round(20 + Math.random() * 30);
-//   const originalPrice = Math.round(product.data.price * (1 + discount / 100));
-
-//   return (
-//     <div style={{ padding: "40px 64px", maxWidth: 1280, margin: "0 auto" }}>
-//       <Link to="/products" style={{ display: "inline-flex", alignItems: "center", gap: 8, color: "var(--text2)", fontSize: 14, marginBottom: 32 }}>
-//         <FaArrowLeft /> Back to Products
-//       </Link>
-
-//       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 56, alignItems: "start" }}>
-//         {/* IMAGE */}
-//         <div style={{ background: "var(--surface)", borderRadius: "var(--radius)", border: "1px solid var(--border)", padding: 48, display: "flex", alignItems: "center", justifyContent: "center", minHeight: 440 }}>
-//           <img src={product.data.imageurl} alt={product.data.ShortDescription} style={{ maxHeight: 380, maxWidth: "100%", objectFit: "contain" }} />
-//         </div>
-
-//         {/* INFO */}
-//         <div>
-//           {product.data.category && (
-//             <div style={{ fontSize: 12, color: "var(--accent)", textTransform: "uppercase", letterSpacing: "0.8px", fontWeight: 600, marginBottom: 10 }}>{product.data.category}</div>
-//           )}
-//           <h1 style={{ fontFamily: "'Playfair Display', serif", fontSize: 28, fontWeight: 700, lineHeight: 1.3, marginBottom: 16 }}>{product.data.title}</h1>
-
-//           <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 20 }}>
-//             <div style={{ display: "flex", gap: 3, color: "var(--gold)" }}>
-//               {[...Array(5)].map((_, i) => <FaStar key={i} size={14} style={{ opacity: i < Math.round(product.data.rating?.rate || 4) ? 1 : 0.3 }} />)}
-//             </div>
-//             <span style={{ fontSize: 14, color: "var(--text2)" }}>{product.data.rating?.rate || "4.5"} ({product.data.rating?.count || "120"} reviews)</span>
-//           </div>
-
-//           <div style={{ marginBottom: 24 }}>
-//             <span style={{ fontFamily: "'Playfair Display', serif", fontSize: 40, fontWeight: 700, color: "var(--text)" }}>₹{product.data.price}</span>
-//             <span style={{ fontSize: 18, color: "var(--text2)", textDecoration: "line-through", marginLeft: 12 }}>₹{originalPrice}</span>
-//             <span style={{ marginLeft: 10, background: "rgba(74,222,128,0.15)", color: "var(--success)", fontSize: 14, fontWeight: 700, padding: "3px 10px", borderRadius: 6 }}>{discount}% OFF</span>
-//           </div>
-
-//           <p style={{ color: "var(--text2)", lineHeight: 1.75, fontSize: 15, marginBottom: 28 }}>{product.data.longDescription}</p>
-
-//           {/* QTY */}
-//           <div style={{ display: "flex", alignItems: "center", gap: 14, marginBottom: 24 }}>
-//             <span style={{ fontSize: 14, color: "var(--text2)", fontWeight: 500 }}>Quantity:</span>
-//             <div style={{ display: "flex", alignItems: "center", gap: 0, background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 8, overflow: "hidden" }}>
-//               <button onClick={() => setQty(q => Math.max(1, q - 1))} style={{ width: 40, height: 40, background: "transparent", border: "none", color: "var(--text)", fontSize: 20, cursor: "pointer" }}>−</button>
-//               <span style={{ padding: "0 16px", fontSize: 16, fontWeight: 600 }}>{qty}</span>
-//               <button onClick={() => setQty(q => q + 1)} style={{ width: 40, height: 40, background: "transparent", border: "none", color: "var(--text)", fontSize: 20, cursor: "pointer" }}>+</button>
-//             </div>
-//           </div>
-
-//           <div style={{ display: "flex", gap: 12 }}>
-//             <button onClick={addToCart} style={{ flex: 1, padding: "14px 24px", background: "var(--surface)", border: "1px solid var(--accent)", color: "var(--accent)", borderRadius: 10, fontSize: 15, fontWeight: 600, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}>
-//               <FaShoppingCart /> Add to Cart
-//             </button>
-//             <Link to="/checkout" style={{ flex: 1 }}>
-//               <button onClick={addToCart} style={{ width: "100%", padding: "14px 24px", background: "var(--accent)", border: "none", color: "white", borderRadius: 10, fontSize: 15, fontWeight: 600, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}>
-//                 <FaBolt /> Buy Now
-//               </button>
-//             </Link>
-//           </div>
-//         </div>
-//       </div>
-//     </div>
-//   );
-// };
-
-// export default ProductDetails;
-import { useEffect, useState } from "react";
-import { useParams, Link, useNavigate } from "react-router-dom";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import {
-  FaStar,
-  FaShoppingCart,
   FaBolt,
-  FaArrowLeft,
   FaChevronLeft,
   FaChevronRight,
+  FaFileAlt,
+  FaMoneyBillWave,
+  FaShieldAlt,
+  FaRedoAlt,
+  FaSearchMinus,
+  FaSearchPlus,
+  FaShoppingCart,
+  FaStar,
+  FaTimes,
+  FaTimesCircle,
+  FaTruck,
+  FaUndoAlt,
 } from "react-icons/fa";
-
-import productService from "../../../services/productService";
+import productService, { resolveProductImageUrl } from "../../../services/productService";
 import cartService from "../../../services/cartService";
+import {
+  AXIS_LABEL,
+  buildInfoRows,
+  buildLegalRows,
+  money,
+  optionLabel,
+  normalizePublic,
+  pricing,
+} from "../../../services/productDetailsModel";
+import useVariantSelection from "../../../services/useVariantSelection";
 import QuoteRequestModal from "../Product/QuoteRequestModal";
-import { showSuccess, showError } from "../../../shared/utils/alert";
+import ProductReviews from "./ProductReviews";
+import { showError, showSuccess } from "../../../shared/utils/alert";
+import { categoryUrl, productIdFromSlug, productUrl } from "../../../services/productUrl";
+import "./ProductDetails.css";
 
-function getProductImages(product) {
-  debugger;
-  const isImagePath = (value) =>
-    typeof value === "string" &&
-    value.trim() !== "" &&
-    !/\/(?:product)?images\/?$/i.test(value.trim().replace(/[?#].*$/, "").replace(/\\/g, "/"));
-  const storedImages =
-    product.imageUrls ??
-    product.ImageUrls ??
-    product.Images ??
-    product.images ??
-    product.ProductImages ??
-    product.productImages ??
-    [];
-  const images = Array.isArray(storedImages)
-    ? storedImages
-        .map((image) => typeof image === "string" ? image : image?.ImageUrl ?? image?.imageUrl ?? image?.ImagesPath ?? image?.imagesPath ?? image?.Url ?? image?.url)
-        .filter(isImagePath)
-    : [];
-  const primaryImage =
-    product.Imageurl ??
-    product.ImageUrl ??
-    product.imageUrl ??
-    product.imageurl ??
-    product.image;
-  if (isImagePath(primaryImage) && !images.includes(primaryImage)) images.unshift(primaryImage);
-  return [...new Set(images)];
+const EMPTY_VARIANTS = [];
+
+function PolicyIcon({ title }) {
+  const policyTitle = title.toLowerCase();
+  const Icon = policyTitle.includes("return")
+    ? FaUndoAlt
+    : policyTitle.includes("warranty") || policyTitle.includes("guarantee")
+      ? FaShieldAlt
+      : policyTitle.includes("refund")
+        ? FaMoneyBillWave
+        : policyTitle.includes("cancel")
+          ? FaTimesCircle
+          : policyTitle.includes("ship") || policyTitle.includes("delivery")
+            ? FaTruck
+            : FaFileAlt;
+
+  return <Icon aria-hidden="true" />;
 }
 
-const ProductDetails = () => {
-  const { id } = useParams();
-  const navigate = useNavigate();
+const safeVideoUrl = (value) => {
+  try {
+    const url = new URL(resolveProductImageUrl(value));
+    return ["http:", "https:"].includes(url.protocol) ? url.href : "";
+  } catch {
+    return "";
+  }
+};
 
-  const [product, setProduct] = useState(null);
-  const [loading, setLoading] = useState(true);
+const ProductDetails = () => {
+  const { id: routeId, productSlugAndId } = useParams();
+  const id = routeId ?? productIdFromSlug(productSlugAndId);
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [responseState, setResponseState] = useState({ key: "", product: null, error: "" });
+  const [reloadKey, setReloadKey] = useState(0);
   const [adding, setAdding] = useState(false);
-  const [qty, setQty] = useState(1);
-  const [quoteOpen, setQuoteOpen] = useState(false);
-  const [selectedImage, setSelectedImage] = useState("");
+  const [quantitySelection, setQuantitySelection] = useState({ productId: "", variantKey: "", quantity: 1 });
+  const [imageSelection, setImageSelection] = useState({ productId: "", image: "" });
+  const [quoteProductId, setQuoteProductId] = useState("");
+  const [failedImage, setFailedImage] = useState("");
+  const [zoomOpen, setZoomOpen] = useState(false);
+  const [zoomLevel, setZoomLevel] = useState(1);
+  const [reviewSummary, setReviewSummary] = useState({ productId: "", ratingAverage: 0, ratingCount: 0 });
+  const requestKey = `${id}:${reloadKey}`;
 
   useEffect(() => {
-    let isMounted = true;
+    let active = true;
 
-    const loadProduct = async () => {
-      try {
-        setLoading(true);
-
-        const response = await productService.getProduct(id);
-
-        if (isMounted) {
-          setProduct(response?.data ?? response);
+    productService.getProduct(id)
+      .then((response) => {
+        if (active) setResponseState({ key: requestKey, product: normalizePublic(response), error: "" });
+      })
+      .catch((error) => {
+        console.error("Failed to load public product details:", error);
+        if (active) {
+          const message = error.response?.data?.message ||
+            (error.response?.status === 404
+              ? "This product was not found or detailed product data is not available yet."
+              : error.message || "Unable to load this product.");
+          setResponseState({
+            key: requestKey,
+            product: null,
+            error: message,
+          });
         }
-      } catch (error) {
-        console.error("Failed to load product:", error);
+      });
 
-        if (isMounted) {
-          setProduct(null);
-        }
-      } finally {
-        if (isMounted) {
-          setLoading(false);
-        }
-      }
-    };
+    return () => { active = false; };
+  }, [id, reloadKey, requestKey]);
 
-    if (id) {
-      loadProduct();
+  const hasCurrentResponse = responseState.key === requestKey;
+  const product = hasCurrentResponse ? responseState.product : null;
+  const loading = !hasCurrentResponse;
+  const loadError = hasCurrentResponse ? responseState.error : "";
+  const variantSelection = useVariantSelection(
+    product?.variantType ?? "None",
+    product?.variants ?? EMPTY_VARIANTS,
+    product?.id
+  );
+  const selectedVariant = variantSelection.current;
+  const variantKey = selectedVariant
+    ? selectedVariant.id || variantSelection.axes.map((axis) => selectedVariant[axis]).join("|")
+    : "";
+  const quantity = quantitySelection.productId === product?.id &&
+    quantitySelection.variantKey === variantKey
+    ? quantitySelection.quantity
+    : 1;
+  const selectedImage = imageSelection.productId === product?.id ? imageSelection.image : "";
+  const quoteOpen = quoteProductId === product?.id;
+
+  const galleryImages = useMemo(() => {
+    if (!product) return [];
+    const images = selectedVariant?.images?.length ? selectedVariant.images : product.images;
+    return [...new Set(images.filter(Boolean))];
+  }, [product, selectedVariant]);
+  const activeImage = galleryImages.includes(selectedImage) ? selectedImage : galleryImages[0] || "";
+  const activeImageIndex = Math.max(0, galleryImages.indexOf(activeImage));
+  const mainImageFailed = failedImage === activeImage;
+  const currentRatingAverage = reviewSummary.productId === product?.id
+    ? reviewSummary.ratingAverage
+    : product?.ratingAverage ?? 0;
+  const currentRatingCount = reviewSummary.productId === product?.id
+    ? reviewSummary.ratingCount
+    : product?.ratingCount ?? 0;
+  const price = pricing(
+    selectedVariant?.price > 0 ? selectedVariant.price : product?.price,
+    selectedVariant?.mrp > 0 ? selectedVariant.mrp : product?.mrp
+  );
+  const stock = selectedVariant ? selectedVariant.stock : product?.stock;
+  const infoRows = product ? buildInfoRows(product, selectedVariant) : [];
+  const legalRows = product ? buildLegalRows(product) : [];
+  const tags = product?.tags ? product.tags.split(/[,;|]/).map((tag) => tag.trim()).filter(Boolean) : [];
+  const videoUrl = safeVideoUrl(product?.videoUrl);
+  const outOfStock = stock !== null && stock !== undefined && stock <= 0;
+  const quoteProduct = product && {
+    ...product,
+    title: product.name,
+    productName: product.name,
+    category: product.category,
+  };
+  const updateReviewSummary = useCallback((summary) => {
+    setReviewSummary({ productId: product?.id, ...summary });
+  }, [product?.id]);
+
+  useEffect(() => {
+    if (product && id && location.pathname !== productUrl(product)) {
+      navigate(productUrl(product), { replace: true });
     }
+  }, [id, location.pathname, navigate, product]);
 
-    return () => {
-      isMounted = false;
+  useEffect(() => {
+    if (!zoomOpen) return undefined;
+    const closeOnEscape = (event) => {
+      if (event.key === "Escape") setZoomOpen(false);
     };
-  }, [id]);
+    window.addEventListener("keydown", closeOnEscape);
+    return () => window.removeEventListener("keydown", closeOnEscape);
+  }, [zoomOpen]);
 
-  const handleAddToCart = async (redirectToCheckout = false) => {
-    if (!product) {
-      showError("Error", "Product information is unavailable.");
+  const changeImage = (index) => {
+    if (!galleryImages.length) return;
+    setImageSelection({
+      productId: product.id,
+      image: galleryImages[(index + galleryImages.length) % galleryImages.length],
+    });
+  };
+
+  const openZoom = () => {
+    setZoomLevel(1);
+    setZoomOpen(true);
+  };
+
+  const handleCartAction = async (buyNow = false) => {
+    if (!product) return;
+    if (variantSelection.usable && !selectedVariant?.id) {
+      showError("Variation unavailable", "The product details API must return an ID for each variation.");
       return;
     }
-
     if (!localStorage.getItem("accessToken")) {
-      navigate(`/login?redirect=${encodeURIComponent(`/product/${id}`)}`);
+      navigate(`/login?redirect=${encodeURIComponent(productUrl(product))}`);
       return;
     }
 
     try {
       setAdding(true);
-
-      await cartService.addToCart(product, qty);
-
-      showSuccess(
-        "Added to Cart",
-        `${qty} x ${product.shortDescription || product.ShortDescription || product.title || product.productName || product.ProductsName || product.ProductName || "Product"} added to cart.`
-      );
-
-      if (redirectToCheckout) {
-        navigate(`/checkout?productId=${product.id ?? product.Id ?? id}`);
+      await cartService.addToCart({
+        ...product,
+        id: product.id,
+        title: product.name,
+        productName: product.name,
+        variantId: selectedVariant?.id,
+        variantLabel: selectedVariant
+          ? [selectedVariant.colour, selectedVariant.size, selectedVariant.style, selectedVariant.itemCount && `Pack of ${selectedVariant.itemCount}`].filter(Boolean).join(" · ")
+          : "",
+        image: galleryImages[0] || "",
+        price: price.price,
+      }, quantity);
+      const selectedLabel = selectedVariant
+        ? ` (${[selectedVariant.colour, selectedVariant.size, selectedVariant.style, selectedVariant.itemCount && `Pack of ${selectedVariant.itemCount}`].filter(Boolean).join(" · ")})`
+        : "";
+      showSuccess("Added to Cart", `${quantity} × ${product.name}${selectedLabel} added to your cart.`);
+      if (buyNow) {
+        const variantParam = selectedVariant?.id ? `&variantId=${encodeURIComponent(selectedVariant.id)}` : "";
+        navigate(`/checkout?productId=${encodeURIComponent(product.id || id)}${variantParam}`);
       }
     } catch (error) {
       console.error("Add to cart error:", error);
-
-      showError(
-        "Cart Error",
-        error.response?.data?.message ||
-          "Unable to add product to cart."
-      );
+      showError("Cart Error", error.response?.data?.message || error.message || "Unable to add this product to your cart.");
     } finally {
       setAdding(false);
     }
@@ -229,411 +230,339 @@ const ProductDetails = () => {
 
   if (loading) {
     return (
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          minHeight: "60vh",
-          color: "var(--text2)"
-        }}
-      >
-        Loading product...
+      <div className="pdp-state" role="status">
+        <span className="pdp-loader" aria-hidden="true" />
+        <p>Loading product details…</p>
       </div>
     );
   }
 
   if (!product) {
     return (
-      <div
-        style={{
-          textAlign: "center",
-          padding: "80px",
-          color: "var(--text2)"
-        }}
-      >
-        <h2>Product not found</h2>
-
-        <Link
-          to="/products"
-          style={{
-            color: "var(--accent)",
-            marginTop: 16,
-            display: "inline-block"
-          }}
-        >
-          Back to Products
-        </Link>
+      <div className="pdp-state pdp-error" role="alert">
+        <h1>Product details unavailable</h1>
+        <p>{loadError || "This product could not be found."}</p>
+        <div className="pdp-state-actions">
+          <button type="button" className="pdp-button pdp-button-primary" onClick={() => setReloadKey((key) => key + 1)}>
+            Try again
+          </button>
+          <Link className="pdp-button pdp-button-secondary" to="/products">Browse products</Link>
+        </div>
       </div>
     );
   }
 
-  const price = Number(product.price ?? product.Price ?? 0);
-
-  const discount = 20;
-  const originalPrice = Math.round(
-    price * (1 + discount / 100)
-  );
-
-  const rating = product.rating?.rate ?? 4.5;
-  const ratingCount = product.rating?.count ?? 120;
-  const productImages = getProductImages(product);
-  const activeImage = productImages.includes(selectedImage) ? selectedImage : productImages[0];
-  const activeImageIndex = Math.max(0, productImages.indexOf(activeImage));
-  const selectImage = (index) => {
-    if (productImages.length) {
-      setSelectedImage(productImages[(index + productImages.length) % productImages.length]);
-    }
-  };
+  const breadcrumbs = [
+    { label: "Home", to: "/" },
+    { label: "All products", to: "/products" },
+    ...(product.category ? [{ label: product.category, to: categoryUrl(product.category) }] : []),
+    ...(product.parentSubCategory ? [{ label: product.parentSubCategory, to: categoryUrl(product.category, product.parentSubCategory) }] : []),
+    ...(product.subCategory ? [{ label: product.subCategory, to: categoryUrl(product.category, product.parentSubCategory, product.subCategory) }] : []),
+    { label: product.name },
+  ];
 
   return (
-    <div
-      style={{
-        padding: "40px 64px",
-        maxWidth: 1280,
-        margin: "0 auto"
-      }}
-    >
-      <Link
-        to="/products"
-        style={{
-          display: "inline-flex",
-          alignItems: "center",
-          gap: 8,
-          color: "var(--text2)",
-          fontSize: 14,
-          marginBottom: 32
-        }}
-      >
-        <FaArrowLeft />
-        Back to Products
-      </Link>
+    <main className="pdp-page">
+      <nav className="pdp-breadcrumbs" aria-label="Breadcrumb">
+        {breadcrumbs.map((crumb, index) => (
+          <span className="pdp-crumb" key={`${crumb.label}-${index}`}>
+            {index > 0 && <span className="pdp-crumb-separator" aria-hidden="true">›</span>}
+            {crumb.to && index < breadcrumbs.length - 1
+              ? <Link to={crumb.to}>{crumb.label}</Link>
+              : <span aria-current={index === breadcrumbs.length - 1 ? "page" : undefined}>{crumb.label}</span>}
+          </span>
+        ))}
+      </nav>
 
-      <div className="product-detail-layout">
-        {/* PRODUCT IMAGE GALLERY */}
-        <div>
-          <div
-            style={{
-              background: "var(--surface)",
-              borderRadius: "var(--radius)",
-              border: "1px solid var(--border)",
-              padding: 32,
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              minHeight: 440
-            }}
-          >
-            {activeImage ? (
-              <div className="product-detail-gallery">
-                <img
-                  src={activeImage}
-                  alt={product.shortDescription || product.ShortDescription || product.title || product.productName || product.ProductsName || product.ProductName || "Product"}
-                  className="product-detail-main-image"
-                />
-                {productImages.length > 1 && (
+      <div className="pdp-layout">
+        <section className="pdp-gallery-column" aria-label="Product images">
+          <div className="pdp-image-stage">
+            {activeImage && !mainImageFailed ? (
+              <>
+                <button className="pdp-main-image-button" type="button" onClick={openZoom} aria-label={`Zoom ${product.name} image`}>
+                  <img className="pdp-main-image" src={activeImage} alt={product.name} onError={() => setFailedImage(activeImage)} />
+                </button>
+                <button className="pdp-zoom-trigger" type="button" onClick={openZoom} aria-label="Open image zoom">
+                  <FaSearchPlus aria-hidden="true" />
+                </button>
+                {galleryImages.length > 1 && (
                   <>
-                    <button
-                      type="button"
-                      className="product-detail-gallery-arrow product-detail-gallery-prev"
-                      aria-label="Previous product image"
-                      onClick={() => selectImage(activeImageIndex - 1)}
-                    >
+                    <button className="pdp-gallery-arrow pdp-gallery-prev" type="button" aria-label="Previous image" onClick={() => changeImage(activeImageIndex - 1)}>
                       <FaChevronLeft />
                     </button>
-                    <button
-                      type="button"
-                      className="product-detail-gallery-arrow product-detail-gallery-next"
-                      aria-label="Next product image"
-                      onClick={() => selectImage(activeImageIndex + 1)}
-                    >
+                    <button className="pdp-gallery-arrow pdp-gallery-next" type="button" aria-label="Next image" onClick={() => changeImage(activeImageIndex + 1)}>
                       <FaChevronRight />
                     </button>
-                    <span className="product-detail-image-count">
-                      {activeImageIndex + 1} / {productImages.length}
-                    </span>
+                    <span className="pdp-image-counter">{activeImageIndex + 1} / {galleryImages.length}</span>
                   </>
                 )}
-              </div>
+              </>
             ) : (
-              <span style={{ color: "var(--text2)" }}>No product image available</span>
+              <div className="pdp-image-empty">Product image unavailable</div>
             )}
           </div>
-          {productImages.length > 1 && (
-            <div role="list" aria-label="Product images" style={{ display: "flex", flexWrap: "wrap", gap: 10, marginTop: 12 }}>
-              {productImages.map((image, index) => (
+          {galleryImages.length > 1 && (
+            <div className="pdp-thumbnails" aria-label="Choose a product image">
+              {galleryImages.map((image, index) => (
                 <button
-                  key={`${image}-${index}`}
                   type="button"
-                  role="listitem"
-                  aria-label={`View product image ${index + 1}`}
-                  aria-current={activeImage === image ? "true" : undefined}
-                  onClick={() => selectImage(index)}
-                  style={{ width: 76, height: 76, padding: 4, overflow: "hidden", background: "var(--surface)", border: `2px solid ${activeImage === image ? "var(--accent)" : "var(--border)"}`, borderRadius: 8, cursor: "pointer" }}
+                  key={`${image}-${index}`}
+                  className={`pdp-thumbnail${activeImage === image ? " is-active" : ""}`}
+                  aria-label={`Show product image ${index + 1}`}
+                  aria-pressed={activeImage === image}
+                  onClick={() => changeImage(index)}
                 >
-                  <img src={image} alt="" style={{ width: "100%", height: "100%", objectFit: "cover", borderRadius: 4 }} />
+                  <img src={image} alt="" />
                 </button>
               ))}
             </div>
           )}
-        </div>
+        </section>
 
-        {/* PRODUCT INFORMATION */}
-        <div>
-          {(product.category || product.Category) && (
-            <div
-              style={{
-                fontSize: 12,
-                color: "var(--accent)",
-                textTransform: "uppercase",
-                letterSpacing: "0.8px",
-                fontWeight: 600,
-                marginBottom: 10
-              }}
-            >
-              {product.category || product.Category}
+        <section className="pdp-summary">
+          <div className="pdp-brand-row">
+            {product.brand && <span className="pdp-brand">Brand: {product.brand}</span>}
+            {product.trader && <span>Sold by {product.trader}</span>}
+          </div>
+          <h1 className="pdp-title">{product.name}</h1>
+          <a className="pdp-rating" href="#reviews">
+            {currentRatingCount > 0 ? (
+              <>
+                <span className="pdp-rating-value">{currentRatingAverage.toFixed(1)}</span>
+                <span className="pdp-stars" aria-label={`${currentRatingAverage.toFixed(1)} out of 5 stars`}>
+                  {[1, 2, 3, 4, 5].map((star) => <FaStar key={star} className={star <= Math.round(currentRatingAverage) ? "is-filled" : ""} />)}
+                </span>
+                <span className="pdp-rating-count">{currentRatingCount.toLocaleString("en-IN")} customer rating{currentRatingCount === 1 ? "" : "s"}</span>
+              </>
+            ) : <span className="pdp-rating-count">Be the first to review this product</span>}
+          </a>
+
+          <div className="pdp-price-summary">
+            <span className="pdp-price-label">Price:</span>
+            <span className="pdp-price">{money(price.price)}</span>
+            {price.mrp > 0 && (
+              <>
+                <span className="pdp-mrp">M.R.P.: <s>{money(price.mrp)}</s></span>
+                <span className="pdp-discount">{price.off}% off</span>
+              </>
+            )}
+          </div>
+          {product.shortDescription && <p className="pdp-short-description">{product.shortDescription}</p>}
+          {product.comboItems.length > 0 && (
+            <div className="pdp-combo">
+              <h2>What’s in the box</h2>
+              {product.comboItems.map((item, index) => (
+                <p key={`${item.id}-${index}`}>
+                  {item.id ? <Link to={productUrl({ id: item.id, name: item.name })}>{item.name}</Link> : item.name}
+                  <span>Qty {item.quantity}</span>
+                </p>
+              ))}
             </div>
           )}
 
-          <h1
-            style={{
-              fontFamily: "'Playfair Display', serif",
-              fontSize: 28,
-              fontWeight: 700,
-              lineHeight: 1.3,
-              marginBottom: 16
-            }}
-          >
-            {product.title || product.productName || product.Title || product.ProductsName || product.ProductName}
-          </h1>
+          {variantSelection.usable && (
+            <section className="pdp-variants" aria-labelledby="pdp-variants-title">
+              <h2 id="pdp-variants-title">Choose your options</h2>
+              <div className="pdp-variant-selectors">
+                {variantSelection.axes.map((axis, index) => (
+                  <label className="pdp-variant-selector" key={axis}>
+                    <span>{AXIS_LABEL[axis]}</span>
+                    <select
+                      value={variantSelection.sel[axis] ?? ""}
+                      disabled={adding}
+                      onChange={(event) => {
+                        variantSelection.pickOption(index, event.target.value);
+                        setQuantitySelection({ productId: product.id, variantKey: "", quantity: 1 });
+                        setImageSelection({ productId: product.id, image: "" });
+                      }}
+                    >
+                      {variantSelection.optionsFor(index).map((option) => (
+                        <option key={option.value} value={option.value} disabled={option.soldOut}>
+                          {optionLabel(axis, option.value)}{option.soldOut ? " — Out of stock" : ""}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                ))}
+                {selectedVariant?.sku && <div className="pdp-variant-meta">SKU: {selectedVariant.sku}</div>}
+              </div>
+            </section>
+          )}
+        </section>
 
-          {/* RATING */}
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 8,
-              marginBottom: 20
-            }}
-          >
-            <div
-              style={{
-                display: "flex",
-                gap: 3,
-                color: "var(--gold)"
-              }}
-            >
-              {[...Array(5)].map((_, index) => (
-                <FaStar
-                  key={index}
-                  size={14}
-                  style={{
-                    opacity: index < Math.round(rating) ? 1 : 0.3
-                  }}
-                />
+        <aside className="pdp-buybox" aria-label="Purchase options">
+          <div className="pdp-buybox-price">{money(price.price)}</div>
+          <div className={`pdp-availability${outOfStock ? " is-out" : ""}`}>
+            {outOfStock ? "Currently unavailable" : stock === null || stock === undefined ? "Stock availability not provided" : `${stock} in stock`}
+          </div>
+          {!outOfStock && (
+            <label className="pdp-quantity">
+              Quantity
+              <select value={quantity} disabled={adding} onChange={(event) => setQuantitySelection({ productId: product.id, variantKey, quantity: Number(event.target.value) })}>
+                {Array.from({ length: Math.min(stock ?? 10, 10) }, (_, index) => index + 1).map((count) => (
+                  <option value={count} key={count}>{count}</option>
+                ))}
+              </select>
+            </label>
+          )}
+          <button className="pdp-button pdp-button-cart" type="button" disabled={adding || outOfStock} onClick={() => handleCartAction(false)}>
+            <FaShoppingCart /> {adding ? "Adding…" : "Add to Cart"}
+          </button>
+          <button className="pdp-button pdp-button-primary" type="button" disabled={adding || outOfStock} onClick={() => handleCartAction(true)}>
+            <FaBolt /> Buy Now
+          </button>
+          <div className="pdp-seller-details">
+            {product.trader && <p><span>Seller</span>{product.trader}</p>}
+            {product.specs.manufacturer && <p><span>Manufacturer</span>{product.specs.manufacturer}</p>}
+            <p><span>Product ID</span><code>{product.id || id}</code></p>
+          </div>
+          <button className="pdp-quote-link" type="button" onClick={() => setQuoteProductId(product.id)}>Need a bulk price? Request a quote</button>
+        </aside>
+      </div>
+
+      <div className="pdp-detail-sections">
+        {product.policies.length > 0 && (
+          <section className="pdp-panel" id="policies">
+            <h2 className="pdp-policy-heading">
+              <span className="pdp-policy-heading-icon"><FaShieldAlt aria-hidden="true" /></span>
+              Policies
+            </h2>
+            <div className="pdp-accordion-list">
+              {product.policies.map((policy, index) => (
+                <details className="pdp-accordion" key={`${policy.title}-${index}`}>
+                  <summary>
+                    <span className="pdp-policy-icon"><PolicyIcon title={policy.title || ""} /></span>
+                    <span className="pdp-policy-title">{policy.title || "Policy details"}</span>
+                  </summary>
+                  <p>{policy.content}</p>
+                </details>
               ))}
             </div>
+          </section>
+        )}
 
-            <span
-              style={{
-                fontSize: 14,
-                color: "var(--text2)"
-              }}
+        <section className="pdp-panel" id="product-details">
+          <h2>Product details</h2>
+          {product.longDescription && <p className="pdp-long-description">{product.longDescription}</p>}
+          {infoRows.length > 0 && (
+            <dl className="pdp-spec-grid">
+              {infoRows.map(([label, value]) => <div className="pdp-spec" key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+              <div className="pdp-spec"><dt>Product ID</dt><dd><code>{product.id || id}</code></dd></div>
+            </dl>
+          )}
+          {product.bullets.length > 0 && (
+            <>
+              <h3 className="pdp-subheading">About this item</h3>
+              <ul className="pdp-bullets">
+                {product.bullets.map((bullet, index) => <li key={`${bullet}-${index}`}>{bullet}</li>)}
+              </ul>
+            </>
+          )}
+          {legalRows.length > 0 && (
+            <>
+              <h3 className="pdp-subheading">Manufacturer information</h3>
+              <dl className="pdp-spec-grid">
+                {legalRows.map(([label, value]) => <div className="pdp-spec" key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+              </dl>
+            </>
+          )}
+          {tags.length > 0 && <div className="pdp-tags" aria-label="Product tags">{tags.map((tag) => <span key={tag}>{tag}</span>)}</div>}
+        </section>
+
+        <ProductReviews key={product.id || id} productId={product.id || id} onSummaryChange={updateReviewSummary} />
+
+        {product.faqs.length > 0 && (
+          <section className="pdp-panel" id="faq">
+            <h2>Frequently asked questions</h2>
+            <div className="pdp-accordion-list">
+              {product.faqs.map((faq, index) => (
+                <details className="pdp-accordion" key={`${faq.title}-${index}`}>
+                  <summary>{faq.title || "Question"}</summary>
+                  <p>{faq.content}</p>
+                </details>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {videoUrl && (
+          <section className="pdp-panel pdp-video-panel">
+            <h2>Product video</h2>
+            <video
+              className="pdp-video-player"
+              src={videoUrl}
+              controls
+              playsInline
+              preload="metadata"
+              aria-label={`${product.name} product video`}
             >
-              {rating} ({ratingCount} reviews)
-            </span>
-          </div>
+              Your browser does not support embedded video.
+            </video>
+            <a href={videoUrl} target="_blank" rel="noreferrer">Watch product video <span aria-hidden="true">↗</span></a>
+          </section>
+        )}
 
-          {/* PRICE */}
-          <div style={{ marginBottom: 24 }}>
-            <span
-              style={{
-                fontFamily: "'Playfair Display', serif",
-                fontSize: 40,
-                fontWeight: 700,
-                color: "var(--text)"
-              }}
-            >
-              ₹{price}
-            </span>
+        {product.related.length > 0 && (
+          <section className="pdp-panel" id="related-products">
+            <h2>Related products</h2>
+            <div className="pdp-related-grid">
+              {product.related.map((related) => (
+                <Link className="pdp-related-card" to={productUrl(related)} key={related.id}>
+                  <div className="pdp-related-image">
+                    {related.image ? <img src={related.image} alt="" loading="lazy" /> : <span>{related.name.charAt(0)}</span>}
+                  </div>
+                  <div className="pdp-related-name">{related.name}</div>
+                  {related.brand && <div className="pdp-related-brand">{related.brand}</div>}
+                  {[related.category, related.parentSubCategory, related.subCategory].filter(Boolean).length > 0 && (
+                    <div className="pdp-related-brand">{[related.category, related.parentSubCategory, related.subCategory].filter(Boolean).join(" › ")}</div>
+                  )}
+                  <div className="pdp-related-price">{money(related.price)}</div>
+                  {pricing(related.price, related.mrp).mrp > 0 && (
+                    <div className="pdp-related-brand">
+                      M.R.P. <s>{money(related.mrp)}</s> · {pricing(related.price, related.mrp).off}% off
+                    </div>
+                  )}
+                </Link>
+              ))}
+            </div>
+          </section>
+        )}
+      </div>
 
-            <span
-              style={{
-                fontSize: 18,
-                color: "var(--text2)",
-                textDecoration: "line-through",
-                marginLeft: 12
-              }}
-            >
-              ₹{originalPrice}
-            </span>
-
-            <span
-              style={{
-                marginLeft: 10,
-                background: "rgba(74,222,128,0.15)",
-                color: "var(--success)",
-                fontSize: 14,
-                fontWeight: 700,
-                padding: "3px 10px",
-                borderRadius: 6
-              }}
-            >
-              {discount}% OFF
-            </span>
-          </div>
-
-          {/* DESCRIPTION */}
-          <p
-            style={{
-              color: "var(--text2)",
-              lineHeight: 1.75,
-              fontSize: 15,
-              marginBottom: 28
-            }}
-          >
-            {product.longDescription ||
-              product.LongDescription ||
-              product.description ||
-              product.shortDescription ||
-              product.ShortDescription}
-          </p>
-
-          {/* QUANTITY */}
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 14,
-              marginBottom: 24
-            }}
-          >
-            <span
-              style={{
-                fontSize: 14,
-                color: "var(--text2)",
-                fontWeight: 500
-              }}
-            >
-              Quantity:
-            </span>
-
+      {zoomOpen && activeImage && (
+        <div className="pdp-zoom-overlay" role="presentation" onClick={() => setZoomOpen(false)}>
+          <section className="pdp-zoom-dialog" role="dialog" aria-modal="true" aria-label={`${product.name} image viewer`} onClick={(event) => event.stopPropagation()}>
+            <button className="pdp-zoom-close" type="button" onClick={() => setZoomOpen(false)} aria-label="Close image viewer">
+              <FaTimes aria-hidden="true" />
+            </button>
             <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                background: "var(--surface)",
-                border: "1px solid var(--border)",
-                borderRadius: 8,
-                overflow: "hidden"
+              className="pdp-zoom-image-wrap"
+              onWheel={(event) => {
+                event.preventDefault();
+                setZoomLevel((level) => Math.min(3, Math.max(1, level + (event.deltaY < 0 ? 0.2 : -0.2))));
               }}
             >
-              <button
-                type="button"
-                disabled={adding}
-                onClick={() => setQty((value) => Math.max(1, value - 1))}
-                style={quantityButtonStyle}
-              >
-                −
+              <img src={activeImage} alt={product.name} style={{ transform: `scale(${zoomLevel})` }} />
+            </div>
+            <div className="pdp-zoom-controls" aria-label="Image zoom controls">
+              <button type="button" onClick={() => setZoomLevel((level) => Math.max(1, level - 0.25))} aria-label="Zoom out">
+                <FaSearchMinus aria-hidden="true" />
               </button>
-
-              <span
-                style={{
-                  padding: "0 16px",
-                  fontSize: 16,
-                  fontWeight: 600
-                }}
-              >
-                {qty}
-              </span>
-
-              <button
-                type="button"
-                disabled={adding}
-                onClick={() => setQty((value) => value + 1)}
-                style={quantityButtonStyle}
-              >
-                +
+              <span>{Math.round(zoomLevel * 100)}%</span>
+              <button type="button" onClick={() => setZoomLevel((level) => Math.min(3, level + 0.25))} aria-label="Zoom in">
+                <FaSearchPlus aria-hidden="true" />
+              </button>
+              <button type="button" onClick={() => setZoomLevel(1)} aria-label="Reset zoom">
+                <FaRedoAlt aria-hidden="true" />
               </button>
             </div>
-          </div>
-
-          {/* ACTION BUTTONS */}
-          <div style={{ display: "flex", gap: 12 }}>
-            <button
-              type="button"
-              disabled={adding}
-              onClick={() => handleAddToCart(false)}
-              style={cartButtonStyle}
-            >
-              <FaShoppingCart />
-              {adding ? "Adding..." : "Add to Cart"}
-            </button>
-
-            <button
-              type="button"
-              disabled={adding}
-              onClick={() => handleAddToCart(true)}
-              style={buyButtonStyle}
-            >
-              <FaBolt />
-              {adding ? "Processing..." : "Buy Now"}
-            </button>
-          </div>
-          <button
-            type="button"
-            className="product-quote-trigger"
-            onClick={() => setQuoteOpen(true)}
-          >
-            Get a Quote
-          </button>
+          </section>
         </div>
-      </div>
-      {quoteOpen && <QuoteRequestModal product={product} onClose={() => setQuoteOpen(false)} />}
-    </div>
+      )}
+
+      {quoteOpen && <QuoteRequestModal product={quoteProduct} onClose={() => setQuoteProductId("")} />}
+    </main>
   );
-};
-
-const quantityButtonStyle = {
-  width: 40,
-  height: 40,
-  background: "transparent",
-  border: "none",
-  color: "var(--text)",
-  fontSize: 20,
-  cursor: "pointer"
-};
-
-const cartButtonStyle = {
-  flex: 1,
-  padding: "14px 24px",
-  background: "var(--surface)",
-  border: "1px solid var(--accent)",
-  color: "var(--accent)",
-  borderRadius: 10,
-  fontSize: 15,
-  fontWeight: 600,
-  cursor: "pointer",
-  display: "flex",
-  alignItems: "center",
-  justifyContent: "center",
-  gap: 8
-};
-
-const buyButtonStyle = {
-  flex: 1,
-  padding: "14px 24px",
-  background: "var(--accent)",
-  border: "none",
-  color: "white",
-  borderRadius: 10,
-  fontSize: 15,
-  fontWeight: 600,
-  cursor: "pointer",
-  display: "flex",
-  alignItems: "center",
-  justifyContent: "center",
-  gap: 8
 };
 
 export default ProductDetails;

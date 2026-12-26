@@ -1,221 +1,412 @@
-import { useEffect, useState } from "react";
-import { FaArrowLeft, FaArrowRight, FaShareAlt } from "react-icons/fa";
+import { useEffect, useMemo, useState } from "react";
+import { FaArrowLeft, FaArrowRight, FaShareAlt, FaStar } from "react-icons/fa";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import landingPageService from "../../../services/landingPageService";
 
-function getValue(item, ...keys) {
-  for (const key of keys) {
-    if (item?.[key] !== undefined && item?.[key] !== null) return item[key];
-  }
+const get = (item, ...keys) => {
+  for (const k of keys) if (item?.[k] !== undefined && item?.[k] !== null) return item[k];
   return "";
+};
+const list = (v) => (Array.isArray(v) ? v : []);
+
+function Stars({ value, size = 16 }) {
+  return (
+    <span aria-label={`${value} out of 5`} style={{ display: "inline-flex", gap: 2 }}>
+      {[1, 2, 3, 4, 5].map((n) => (
+        <FaStar key={n} size={size} color={n <= Math.round(value) ? "#f5a623" : "#c9ccd1"} />
+      ))}
+    </span>
+  );
 }
 
-function SharedLandingPage() {
+function ReviewForm({ slug, disabled, onPosted, accent }) {
+  const [form, setForm] = useState({ name: "", title: "", comment: "", rating: 5 });
+  const [images, setImages] = useState([]);
+  const [video, setVideo] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState("");
+
+  const pickImages = (e) => {
+    const files = Array.from(e.target.files || []).slice(0, 4);
+    if (files.some((f) => f.size > 5 * 1024 * 1024)) return setMsg("Each photo must be under 5 MB.");
+    setMsg("");
+    setImages(files);
+  };
+  const pickVideo = (e) => {
+    const f = e.target.files?.[0];
+    if (f && f.size > 20 * 1024 * 1024) return setMsg("Video must be under 20 MB.");
+    setMsg("");
+    setVideo(f || null);
+  };
+
+  const submit = async () => {
+    if (!form.name.trim() || !form.comment.trim()) return setMsg("Add your name and a short review.");
+    setBusy(true);
+    setMsg("");
+    try {
+      const imageUrls = [];
+      for (const f of images) imageUrls.push(await landingPageService.uploadReviewMedia(f));
+      const videoUrl = video ? await landingPageService.uploadReviewMedia(video) : null;
+      const payload = {
+        ReviewerName: form.name.trim(),
+        Rating: form.rating,
+        Title: form.title.trim(),
+        Comment: form.comment.trim(),
+        ImageUrls: imageUrls,
+        VideoUrl: videoUrl,
+      };
+      await landingPageService.addReview(slug, payload);
+      onPosted({ ...payload, CreatedAt: new Date().toISOString() });
+      setForm({ name: "", title: "", comment: "", rating: 5 });
+      setImages([]);
+      setVideo(null);
+      setMsg("Thanks! Your review was posted.");
+    } catch (err) {
+      setMsg(err.response?.data?.message || "Could not post your review. Please try again.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="lp-form">
+      <h3>Write a review</h3>
+      <div role="radiogroup" aria-label="Your rating" style={{ display: "flex", gap: 6 }}>
+        {[1, 2, 3, 4, 5].map((n) => (
+          <button key={n} type="button" role="radio" aria-checked={form.rating === n} aria-label={`${n} stars`}
+            className="lp-star" onClick={() => setForm({ ...form, rating: n })}>
+            <FaStar size={26} color={n <= form.rating ? "#f5a623" : "#c9ccd1"} />
+          </button>
+        ))}
+      </div>
+      <input placeholder="Your name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+      <input placeholder="Review title (optional)" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />
+      <textarea rows={4} placeholder="How was the product?" value={form.comment} onChange={(e) => setForm({ ...form, comment: e.target.value })} />
+      <label className="lp-file">Add photos (up to 4)
+        <input type="file" accept="image/*" multiple onChange={pickImages} />
+      </label>
+      {images.length > 0 && <small>{images.length} photo(s) selected</small>}
+      <label className="lp-file">Add a video (one, up to 20 MB)
+        <input type="file" accept="video/*" onChange={pickVideo} />
+      </label>
+      {video && <small>{video.name}</small>}
+      <button type="button" className="lp-btn" style={{ background: accent }} disabled={busy || disabled} onClick={submit}>
+        {busy ? "Posting..." : disabled ? "Reviews are off in preview" : "Post review"}
+      </button>
+      {msg && <p role="status" style={{ margin: 0, fontSize: 14 }}>{msg}</p>}
+    </div>
+  );
+}
+
+export default function SharedLandingPage() {
   const { slug } = useParams();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const previewMode = searchParams.get("preview") === "1";
   const [page, setPage] = useState(null);
-  const [activeSlide, setActiveSlide] = useState(0);
-  const [activeImage, setActiveImage] = useState(0);
+  const [active, setActive] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const [galleryIdx, setGalleryIdx] = useState(0);
   const [loading, setLoading] = useState(true);
-  const [loadedSlug, setLoadedSlug] = useState("");
   const [error, setError] = useState("");
-  const [shareNotice, setShareNotice] = useState("");
+  const [notice, setNotice] = useState("");
+  const [newReviews, setNewReviews] = useState([]);
 
   useEffect(() => {
-    let active = true;
-    const pageRequest = previewMode
+    let live = true;
+    setLoading(true);
+    const req = previewMode
       ? Promise.resolve().then(() => {
-        const savedDraft = localStorage.getItem(`landing-page-preview:${slug}`);
-        if (!savedDraft) throw new Error("No local preview is available. Open Preview from the landing-page editor.");
-        return JSON.parse(savedDraft);
-      })
+          const d = localStorage.getItem(`landing-page-preview:${slug}`);
+          if (!d) throw new Error("No local preview is available. Open Preview from the landing-page editor.");
+          return JSON.parse(d);
+        })
       : landingPageService.getPublished(slug);
-    pageRequest
-      .then((result) => {
-        if (!result || (!previewMode && getValue(result, "IsPublished", "isPublished") === false)) {
-          throw new Error("This landing page is not available.");
-        }
-        if (active) {
-          setPage(result);
-          setActiveSlide(0);
-          setActiveImage(0);
-          setError("");
-        }
+    req
+      .then((r) => {
+        if (!r || (!previewMode && get(r, "IsPublished", "isPublished") === false)) throw new Error("This landing page is not available.");
+        if (live) { setPage(r); setActive(0); setError(""); }
       })
-      .catch((loadError) => {
-        console.error("Failed to load shared landing page:", loadError);
-        if (active) setError(loadError.response?.status === 404 ? "This landing page could not be found." : loadError.message || "Unable to load this landing page.");
+      .catch((e) => {
+        console.error("Failed to load landing page:", e);
+        if (live) setError(e.response?.status === 404 ? "This landing page could not be found." : e.message || "Unable to load this landing page.");
       })
-      .finally(() => {
-        if (active) {
-          setLoadedSlug(slug);
-          setLoading(false);
-        }
-      });
-    return () => { active = false; };
+      .finally(() => live && setLoading(false));
+    return () => { live = false; };
   }, [previewMode, slug]);
 
-  const slidesRaw = getValue(page, "Slides", "slides");
-  const slides = Array.isArray(slidesRaw) ? [...slidesRaw].sort((a, b) => Number(getValue(a, "SortOrder", "sortOrder") || 0) - Number(getValue(b, "SortOrder", "sortOrder") || 0)) : [];
-  const slide = slides[activeSlide];
-  const productContentsRaw = getValue(page, "ProductContents", "productContents");
-  const productContents = Array.isArray(productContentsRaw) ? productContentsRaw : [];
-  const productId = getValue(slide, "ProductId", "productId");
-  const productContent = productContents.find((content) =>
-    String(getValue(content, "ProductId", "productId")) === String(productId)
+  const slides = useMemo(
+    () => list(get(page, "Slides", "slides")).filter((s) => get(s, "ImageUrl", "imageUrl"))
+      .sort((a, b) => Number(get(a, "SortOrder", "sortOrder") || 0) - Number(get(b, "SortOrder", "sortOrder") || 0)),
+    [page]
   );
-  const galleryValue = getValue(productContent, "GalleryImages", "galleryImages");
-  const galleryImages = Array.isArray(galleryValue)
-    ? galleryValue.filter((url) => typeof url === "string" && url.trim())
-    : [];
-  if (slide?.ImageUrl || slide?.imageUrl) {
-    const heroImage = getValue(slide, "ImageUrl", "imageUrl");
-    if (heroImage && !galleryImages.includes(heroImage)) galleryImages.unshift(heroImage);
-  }
-  const activeImageUrl = galleryImages[activeImage] || getValue(slide, "ImageUrl", "imageUrl");
+  const contents = list(get(page, "ProductContents", "productContents"));
+  const primary = slides.find((s) => get(s, "ProductId", "productId"));
+  const productId = get(primary, "ProductId", "productId");
+  const content = contents.find((c) => String(get(c, "ProductId", "productId")) === String(productId)) || contents[0];
 
   useEffect(() => {
-    if (slides.length < 2) return undefined;
-    const timer = window.setInterval(() => {
-      setActiveImage(0);
-      setActiveSlide((current) => (current + 1) % slides.length);
-    }, 6000);
-    return () => window.clearInterval(timer);
-  }, [slides.length]);
+    if (slides.length < 2 || paused) return undefined;
+    const t = setInterval(() => setActive((c) => (c + 1) % slides.length), 5000);
+    return () => clearInterval(t);
+  }, [slides.length, paused]);
 
-  const goToSlide = (direction) => {
-    setActiveImage(0);
-    setActiveSlide((current) => (current + direction + slides.length) % slides.length);
+  const go = (d) => setActive((c) => (c + d + slides.length) % slides.length);
+
+  const buy = (slide) => {
+    const id = get(slide, "ProductId", "productId") || productId;
+    navigate(id ? `/checkout?productId=${encodeURIComponent(String(id))}` : "/products");
   };
 
-  const sharePage = async () => {
-    const shareData = {
-      title: getValue(page, "Title", "title"),
-      text: getValue(page, "Description", "description"),
-      url: window.location.href,
-    };
+  const share = async () => {
+    const data = { title: get(page, "Title", "title"), url: window.location.href };
     try {
-      if (navigator.share) {
-        await navigator.share(shareData);
-        return;
-      }
-      await navigator.clipboard.writeText(shareData.url);
-      setShareNotice("Link copied. Share it on your social channels.");
-    } catch (shareError) {
-      if (shareError.name !== "AbortError") {
-        console.error("Unable to share landing page:", shareError);
-        setShareNotice(`Copy this link to share: ${shareData.url}`);
-      }
+      if (navigator.share) return await navigator.share(data);
+      await navigator.clipboard.writeText(data.url);
+      setNotice("Link copied.");
+    } catch (e) {
+      if (e.name !== "AbortError") setNotice(`Copy this link: ${data.url}`);
     }
   };
 
-  const buyNow = () => {
-    const product = getValue(slide, "ProductId", "productId");
-    if (!product) {
-      navigate("/products");
-      return;
-    }
-    navigate(`/checkout?productId=${encodeURIComponent(String(product))}`);
-  };
+  if (loading) return <div style={{ minHeight: "60vh", display: "grid", placeItems: "center" }}>Loading...</div>;
+  if (error || !page || slides.length === 0)
+    return (
+      <main style={{ minHeight: "60vh", display: "grid", placeItems: "center", padding: 24, textAlign: "center" }}>
+        <div><h1>Page unavailable</h1><p>{error || "This landing page has no slides with images yet."}</p></div>
+      </main>
+    );
 
-  if (loading || loadedSlug !== slug) return <div style={{ minHeight: "60vh", display: "grid", placeItems: "center", color: "var(--text2)" }}>Loading campaign...</div>;
-  if (error || !page || !slide) {
-    return <main style={{ minHeight: "60vh", display: "grid", placeItems: "center", padding: 24, textAlign: "center" }}><div><h1>Page unavailable</h1><p style={{ color: "var(--text2)" }}>{error || "This landing page does not have any content yet."}</p></div></main>;
-  }
+  const bg = get(page, "BackgroundColor", "backgroundColor") || "#f5f5f7";
+  const ink = get(page, "TextColor", "textColor") || "#1d1d1f";
+  const accent = get(page, "ButtonColor", "buttonColor") || "#0071e3";
 
-  const backgroundColor = getValue(page, "BackgroundColor", "backgroundColor") || "#f5f5f7";
-  const textColor = getValue(page, "TextColor", "textColor") || "#1d1d1f";
-  const buttonColor = getValue(page, "ButtonColor", "buttonColor") || "#0071e3";
-  const imageHeight = Math.min(1400, Math.max(240, Number(getValue(slide, "ImageHeight", "imageHeight")) || 620));
-  const imageFit = getValue(slide, "ImageFit", "imageFit") === "contain" ? "contain" : "cover";
+  const gallery = [...new Set([
+    ...list(get(content, "GalleryImages", "galleryImages")).filter((u) => typeof u === "string" && u.trim()),
+    ...slides.map((s) => get(s, "ImageUrl", "imageUrl")),
+  ])];
+  const features = String(get(content, "Description", "description") || "").split("\n").map((l) => l.trim()).filter(Boolean);
+  const videoUrl = get(content, "VideoUrl", "videoUrl");
+  const highlights = list(get(content, "Highlights", "highlights"));
+  const sections = list(get(content, "Sections", "sections"));
+  const policies = sections
+    .filter((section) => String(get(section, "Type", "type") || "").toLowerCase() === "policy")
+    .map((section) => ({ title: get(section, "Title", "title"), content: get(section, "Content", "content") }))
+    .filter((item) => item.title || item.content);
+  const faqs = sections
+    .filter((section) => String(get(section, "Type", "type") || "").toLowerCase() === "faq")
+    .map((section) => ({ title: get(section, "Title", "title"), content: get(section, "Content", "content") }))
+    .filter((item) => item.title || item.content);
+  const reviews = [...newReviews, ...list(get(page, "Reviews", "reviews"))];
+  const avg = reviews.length ? reviews.reduce((s, r) => s + Number(get(r, "Rating", "rating") || 0), 0) / reviews.length : 0;
+  const slide = slides[active];
 
   return (
-    <main style={{ background: backgroundColor, color: textColor, minHeight: "75vh" }}>
-      <section style={{ maxWidth: 1440, margin: "0 auto", padding: "24px clamp(20px, 6vw, 80px) 0" }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 16 }}>
-          <a href="/" style={{ color: textColor, fontSize: 14, fontWeight: 600 }}>← Store</a>
-          <button type="button" onClick={sharePage} style={{ display: "inline-flex", alignItems: "center", gap: 8, border: `1px solid ${textColor}33`, borderRadius: 999, padding: "9px 14px", background: "transparent", color: textColor, font: "inherit", cursor: "pointer" }}><FaShareAlt />Share</button>
+    <main className="lp" style={{ "--bg": bg, "--ink": ink, "--accent": accent }}>
+      <style>{css}</style>
+
+      <div className="lp-bar">
+        <a href="/">← Store</a>
+        <button type="button" onClick={share}><FaShareAlt /> Share</button>
+      </div>
+      {notice && <p role="status" className="lp-notice">{notice}</p>}
+
+      <section className="lp-hero" aria-roledescription="carousel" aria-label="Product slideshow"
+        onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)}>
+        {slides.map((s, i) => (
+          <img key={i} src={get(s, "ImageUrl", "imageUrl")} alt={get(s, "ImageAlt", "imageAlt") || get(s, "Title", "title")}
+            className={i === active ? "on" : ""}
+            style={{ objectFit: get(s, "ImageFit", "imageFit") === "contain" ? "contain" : "cover" }} />
+        ))}
+        <div className="lp-cap">
+          <h1>{get(slide, "Title", "title") || get(page, "Title", "title")}</h1>
+          {get(slide, "Description", "description") && <p>{get(slide, "Description", "description")}</p>}
+          <button type="button" className="lp-btn" style={{ background: accent }} onClick={() => buy(slide)}>
+            {get(slide, "ButtonLabel", "buttonLabel") || "Buy now"}
+          </button>
         </div>
-        {shareNotice && <p role="status" style={{ textAlign: "right", fontSize: 13 }}>{shareNotice}</p>}
-        <header style={{ maxWidth: 850, margin: "clamp(44px, 8vw, 100px) auto 38px", textAlign: "center" }}>
-          <h1 style={{ fontSize: "clamp(32px, 5vw, 62px)", letterSpacing: "-0.045em", lineHeight: 1.06, margin: "0 0 16px", fontWeight: 700 }}>{getValue(page, "Title", "title")}</h1>
-          {getValue(page, "Description", "description") && <p style={{ fontSize: "clamp(16px, 2vw, 21px)", lineHeight: 1.55, opacity: 0.78, margin: 0 }}>{getValue(page, "Description", "description")}</p>}
-        </header>
+        {slides.length > 1 && (
+          <>
+            <button type="button" className="lp-nav l" aria-label="Previous slide" onClick={() => go(-1)}><FaArrowLeft /></button>
+            <button type="button" className="lp-nav r" aria-label="Next slide" onClick={() => go(1)}><FaArrowRight /></button>
+            <div className="lp-dots">
+              {slides.map((_, i) => (
+                <button key={i} type="button" aria-label={`Slide ${i + 1}`} aria-current={i === active} onClick={() => setActive(i)} className={i === active ? "on" : ""} />
+              ))}
+            </div>
+          </>
+        )}
       </section>
 
-      <section aria-roledescription="carousel" aria-label="Campaign slideshow" style={{ maxWidth: 1440, margin: "0 auto", padding: "0 clamp(20px, 5vw, 64px) 52px" }}>
-        <article key={activeSlide} style={{ overflow: "hidden", borderRadius: 24, background: `${textColor}08`, textAlign: "center" }}>
-          <div style={{ padding: "clamp(30px, 5vw, 64px) 20px 26px" }}>
-            {getValue(slide, "Eyebrow", "eyebrow") && <p style={{ color: buttonColor, fontSize: 13, fontWeight: 700, letterSpacing: "0.1em", textTransform: "uppercase", margin: "0 0 12px" }}>{getValue(slide, "Eyebrow", "eyebrow")}</p>}
-            <h2 style={{ fontSize: "clamp(28px, 4vw, 48px)", letterSpacing: "-0.035em", margin: "0 0 12px" }}>{getValue(slide, "Title", "title")}</h2>
-            {getValue(slide, "Description", "description") && <p style={{ fontSize: "clamp(15px, 1.7vw, 19px)", lineHeight: 1.6, maxWidth: 760, margin: "0 auto 22px", opacity: 0.8 }}>{getValue(slide, "Description", "description")}</p>}
-            <button type="button" onClick={buyNow} style={{ border: 0, borderRadius: 999, padding: "12px 22px", background: buttonColor, color: "#fff", font: "inherit", fontWeight: 650, cursor: "pointer" }}>
-              {getValue(slide, "ButtonLabel", "buttonLabel") || (getValue(slide, "ProductId", "productId") ? "Buy now" : "Explore products")} <span aria-hidden="true">›</span>
-            </button>
-          </div>
-          <img
-            src={activeImageUrl}
-            alt={getValue(slide, "ImageAlt", "imageAlt") || getValue(slide, "Title", "title")}
-            style={{ display: "block", width: "100%", height: `min(${imageHeight}px, 70vh)`, objectFit: imageFit, objectPosition: "center", background: `${textColor}08` }}
-          />
-        </article>
+      <section className="lp-wrap lp-product">
+        <div>
+          <img className="lp-main" src={gallery[galleryIdx] || gallery[0]} alt={`Product view ${galleryIdx + 1}`} />
+          {gallery.length > 1 && (
+            <div className="lp-thumbs">
+              {gallery.map((u, i) => (
+                <button key={u + i} type="button" aria-label={`Show image ${i + 1}`} aria-pressed={i === galleryIdx}
+                  onClick={() => setGalleryIdx(i)} className={i === galleryIdx ? "on" : ""}>
+                  <img src={u} alt="" />
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+        <div>
+          <h2>{get(page, "Title", "title")}</h2>
+          {reviews.length > 0 && (
+            <p className="lp-rate"><Stars value={avg} /> {avg.toFixed(1)} from {reviews.length} review{reviews.length > 1 ? "s" : ""}</p>
+          )}
+          {features.length > 0 && (
+            <ul className="lp-features">
+              {features.map((f, i) => {
+                const [head, ...rest] = f.split(":");
+                return rest.length ? <li key={i}><strong>{head}</strong><span>{rest.join(":").trim()}</span></li> : <li key={i}><span>{f}</span></li>;
+              })}
+            </ul>
+          )}
+          <button type="button" className="lp-btn" style={{ background: accent }} onClick={() => buy(primary)}>Buy now</button>
+        </div>
+      </section>
 
-        {galleryImages.length > 1 && (
-          <div role="group" aria-label="Product images" style={{ display: "flex", justifyContent: "center", gap: 10, flexWrap: "wrap", paddingTop: 16 }}>
-            {galleryImages.map((imageUrl, index) => (
-              <button key={`${imageUrl}-${index}`} type="button" aria-label={`Show product image ${index + 1}`} aria-pressed={index === activeImage} onClick={() => setActiveImage(index)} style={{ padding: 3, border: `2px solid ${index === activeImage ? buttonColor : `${textColor}22`}`, borderRadius: 10, background: "transparent", cursor: "pointer" }}>
-                <img src={imageUrl} alt={`Product view ${index + 1}`} style={{ display: "block", width: 72, height: 72, objectFit: "cover", borderRadius: 7 }} />
-              </button>
+      {videoUrl && (
+        <section className="lp-wrap">
+          <video controls preload="metadata" src={videoUrl} className="lp-video">Your browser does not support video.</video>
+        </section>
+      )}
+
+      {highlights.length > 0 && (
+        <section className="lp-wrap lp-hl">
+          {highlights.map((h, i) => <div key={i}>✓ {typeof h === "string" ? h : get(h, "Title", "title", "Name", "name")}</div>)}
+        </section>
+      )}
+
+      {sections.length > 0 && (
+        <section className="lp-wrap lp-sections">
+          {sections
+            .filter((section) => !["policy", "faq"].includes(String(get(section, "Type", "type") || "").toLowerCase()))
+            .map((s, i) => (
+              <article key={i}><h3>{get(s, "Title", "title")}</h3><p>{get(s, "Content", "content")}</p></article>
+            ))}
+        </section>
+      )}
+
+      {faqs.length > 0 && (
+        <section className="lp-wrap lp-info">
+          <h2>Frequently asked questions</h2>
+          <div className="lp-accordion">
+            {faqs.map((faq, i) => (
+              <details key={`${faq.title}-${i}`}>
+                <summary>{faq.title || "Question"}</summary>
+                <p>{faq.content}</p>
+              </details>
             ))}
           </div>
-        )}
+        </section>
+      )}
 
-        {(getValue(productContent, "Description", "description") ||
-          getValue(productContent, "VideoUrl", "videoUrl") ||
-          getValue(productContent, "Highlights", "highlights") ||
-          getValue(productContent, "Sections", "sections")) && (
-          <section aria-label="Product information" style={{ maxWidth: 1000, margin: "0 auto", padding: "24px clamp(20px, 5vw, 64px) 56px" }}>
-            {getValue(productContent, "Description", "description") && <p style={{ fontSize: 17, lineHeight: 1.8, whiteSpace: "pre-line" }}>{getValue(productContent, "Description", "description")}</p>}
-            {getValue(productContent, "VideoUrl", "videoUrl") && <video controls preload="metadata" src={getValue(productContent, "VideoUrl", "videoUrl")} style={{ display: "block", width: "100%", maxHeight: 560, margin: "24px auto", borderRadius: 16, background: "#000" }}>Your browser does not support video playback.</video>}
-            {(() => {
-              const highlightsRaw = getValue(productContent, "Highlights", "highlights");
-              const highlights = Array.isArray(highlightsRaw) ? highlightsRaw : [];
-              return highlights.length > 0 && <ul style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 12, padding: 0, listStyle: "none" }}>{highlights.map((item, index) => <li key={index} style={{ padding: 16, borderRadius: 12, background: `${textColor}08`, lineHeight: 1.5 }}>✓ {typeof item === "string" ? item : getValue(item, "Title", "title", "Name", "name")}</li>)}</ul>;
-            })()}
-            {(() => {
-              const sectionsRaw = getValue(productContent, "Sections", "sections");
-              const sections = Array.isArray(sectionsRaw) ? sectionsRaw : [];
-              return sections.map((section, index) => <article key={index} style={{ padding: "16px 0", borderTop: `1px solid ${textColor}22` }}><h3 style={{ margin: "0 0 8px" }}>{getValue(section, "Title", "title")}</h3><p style={{ whiteSpace: "pre-line", lineHeight: 1.7, margin: 0 }}>{getValue(section, "Content", "content")}</p></article>);
-            })()}
-          </section>
-        )}
-
-        {slides.length > 1 && (
-          <div style={{ display: "flex", justifyContent: "center", alignItems: "center", gap: 16, paddingTop: 20 }}>
-            <button type="button" aria-label="Previous slide" onClick={() => goToSlide(-1)} style={carouselButtonStyle}><FaArrowLeft /></button>
-            <div style={{ display: "flex", gap: 8 }} role="group" aria-label="Choose slide">
-              {slides.map((item, index) => <button key={index} type="button" aria-label={`Show slide ${index + 1}`} aria-current={index === activeSlide ? "true" : undefined} onClick={() => setActiveSlide(index)} style={{ width: index === activeSlide ? 24 : 9, height: 9, border: 0, borderRadius: 999, background: index === activeSlide ? buttonColor : `${textColor}55`, cursor: "pointer", transition: "width 180ms ease" }} />)}
-            </div>
-            <button type="button" aria-label="Next slide" onClick={() => goToSlide(1)} style={carouselButtonStyle}><FaArrowRight /></button>
+      {policies.length > 0 && (
+        <section className="lp-wrap lp-info">
+          <h2>Shipping, returns and warranty</h2>
+          <div className="lp-accordion">
+            {policies.map((policy, i) => (
+              <details key={`${policy.title}-${i}`}>
+                <summary>{policy.title || "Policy"}</summary>
+                <p>{policy.content}</p>
+              </details>
+            ))}
           </div>
-        )}
+        </section>
+      )}
+
+      <section className="lp-wrap lp-reviews" aria-label="Customer reviews">
+        <h2>Customer reviews</h2>
+        <div className="lp-rgrid">
+          <div>
+            {reviews.length === 0 && <p>No reviews yet. Be the first to share your experience.</p>}
+            {reviews.map((r, i) => {
+              const imgs = list(get(r, "ImageUrls", "imageUrls"));
+              const vid = get(r, "VideoUrl", "videoUrl");
+              return (
+                <article key={i} className="lp-review">
+                  <Stars value={Number(get(r, "Rating", "rating") || 0)} />
+                  <h4>{get(r, "Title", "title")}</h4>
+                  <p>{get(r, "Comment", "comment", "Review", "review")}</p>
+                  <small>{get(r, "ReviewerName", "reviewerName", "Name", "name") || "Customer"}</small>
+                  {imgs.length > 0 && <div className="lp-rimgs">{imgs.map((u, k) => <a key={k} href={u} target="_blank" rel="noreferrer"><img src={u} alt={`Review photo ${k + 1}`} /></a>)}</div>}
+                  {vid && <video controls preload="metadata" src={vid} className="lp-rvideo" />}
+                </article>
+              );
+            })}
+          </div>
+          <ReviewForm slug={slug} disabled={previewMode} accent={accent} onPosted={(r) => setNewReviews((p) => [r, ...p])} />
+        </div>
       </section>
+
+      <div className="lp-sticky"><span>{get(page, "Title", "title")}</span><button type="button" className="lp-btn" style={{ background: accent }} onClick={() => buy(primary)}>Buy now</button></div>
     </main>
   );
 }
 
-const carouselButtonStyle = {
-  display: "grid",
-  placeItems: "center",
-  width: 36,
-  height: 36,
-  border: "1px solid currentColor",
-  borderRadius: "50%",
-  background: "transparent",
-  color: "inherit",
-  cursor: "pointer",
-};
-
-export default SharedLandingPage;
+const css = `
+.lp{background:var(--bg);color:var(--ink);padding-bottom:84px}
+.lp *{box-sizing:border-box}
+.lp-bar{max-width:1280px;margin:0 auto;padding:16px 20px;display:flex;justify-content:space-between;align-items:center}
+.lp-bar a{color:var(--ink);font-weight:600;text-decoration:none}
+.lp-bar button{display:inline-flex;gap:8px;align-items:center;background:none;border:1px solid color-mix(in srgb,var(--ink) 25%,transparent);color:var(--ink);border-radius:999px;padding:8px 14px;cursor:pointer;font:inherit}
+.lp-notice{text-align:right;max-width:1280px;margin:0 auto;padding:0 20px;font-size:13px}
+.lp-hero{position:relative;max-width:1280px;margin:0 auto;aspect-ratio:16/8;min-height:300px;max-height:640px;overflow:hidden;border-radius:20px;background:#111}
+.lp-hero>img{position:absolute;inset:0;width:100%;height:100%;opacity:0;transition:opacity .7s ease}
+.lp-hero>img.on{opacity:1}
+.lp-cap{position:absolute;left:0;right:0;bottom:0;padding:clamp(20px,4vw,48px);color:#fff;background:linear-gradient(transparent,rgba(0,0,0,.72));display:grid;gap:10px;justify-items:start}
+.lp-cap h1{margin:0;font-size:clamp(24px,4vw,46px);line-height:1.1;letter-spacing:-.03em;max-width:760px}
+.lp-cap p{margin:0;max-width:620px;opacity:.9;font-size:clamp(14px,1.6vw,18px)}
+.lp-nav{position:absolute;top:50%;transform:translateY(-50%);width:40px;height:40px;border-radius:50%;border:0;background:rgba(255,255,255,.85);cursor:pointer;display:grid;place-items:center}
+.lp-nav.l{left:14px}.lp-nav.r{right:14px}
+.lp-dots{position:absolute;right:20px;bottom:20px;display:flex;gap:8px}
+.lp-dots button{width:9px;height:9px;border-radius:999px;border:0;background:rgba(255,255,255,.55);cursor:pointer;padding:0;transition:width .2s}
+.lp-dots button.on{width:24px;background:#fff}
+.lp-btn{border:0;border-radius:999px;padding:12px 26px;color:#fff;font:inherit;font-weight:650;cursor:pointer}
+.lp-btn:disabled{opacity:.6;cursor:not-allowed}
+.lp-wrap{max-width:1180px;margin:0 auto;padding:48px 20px 0}
+.lp-product{display:grid;grid-template-columns:1.1fr 1fr;gap:clamp(24px,4vw,56px);align-items:start}
+.lp-main{width:100%;aspect-ratio:1;object-fit:cover;border-radius:16px;background:color-mix(in srgb,var(--ink) 6%,transparent)}
+.lp-thumbs{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.lp-thumbs button{padding:2px;border:2px solid transparent;border-radius:10px;background:none;cursor:pointer}
+.lp-thumbs button.on{border-color:var(--accent)}
+.lp-thumbs img{display:block;width:64px;height:64px;object-fit:cover;border-radius:7px}
+.lp-product h2{font-size:clamp(22px,2.6vw,32px);line-height:1.2;margin:0 0 12px;letter-spacing:-.02em}
+.lp-rate{display:flex;gap:8px;align-items:center;margin:0 0 16px;font-size:14px}
+.lp-features{list-style:none;padding:0;margin:0 0 24px;display:grid;gap:12px}
+.lp-features li{display:grid;gap:2px;padding-left:14px;border-left:3px solid var(--accent);line-height:1.5}
+.lp-features span{opacity:.82}
+.lp-video{width:100%;max-height:560px;border-radius:16px;background:#000}
+.lp-hl{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+.lp-hl div{padding:16px;border-radius:12px;background:color-mix(in srgb,var(--ink) 6%,transparent)}
+.lp-sections article{padding:18px 0;border-top:1px solid color-mix(in srgb,var(--ink) 15%,transparent)}
+.lp-sections h3{margin:0 0 6px}.lp-sections p{margin:0;white-space:pre-line;line-height:1.7}
+.lp-info h2{margin:0 0 16px}
+.lp-accordion{border-top:1px solid color-mix(in srgb,var(--ink) 15%,transparent)}
+.lp-accordion details{border-bottom:1px solid color-mix(in srgb,var(--ink) 15%,transparent)}
+.lp-accordion summary{cursor:pointer;padding:18px 0;font-weight:700;list-style:none}
+.lp-accordion summary::-webkit-details-marker{display:none}
+.lp-accordion summary::after{content:"+";float:right;font-size:20px;line-height:1}
+.lp-accordion details[open] summary::after{content:"-"}
+.lp-accordion p{margin:0;padding:0 32px 18px 0;white-space:pre-line;opacity:.78;line-height:1.7}
+.lp-reviews h2{margin:0 0 20px}
+.lp-rgrid{display:grid;grid-template-columns:1.3fr 1fr;gap:32px;align-items:start}
+.lp-review{padding:18px 0;border-top:1px solid color-mix(in srgb,var(--ink) 15%,transparent);display:grid;gap:6px}
+.lp-review h4{margin:0}.lp-review p{margin:0;line-height:1.6}
+.lp-rimgs{display:flex;gap:8px;flex-wrap:wrap}
+.lp-rimgs img{width:84px;height:84px;object-fit:cover;border-radius:8px;display:block}
+.lp-rvideo{width:100%;max-width:360px;border-radius:10px;background:#000}
+.lp-form{display:grid;gap:12px;padding:20px;border-radius:16px;background:color-mix(in srgb,var(--ink) 6%,transparent)}
+.lp-form h3{margin:0}
+.lp-form input:not([type=file]),.lp-form textarea{width:100%;padding:10px 12px;border-radius:10px;border:1px solid color-mix(in srgb,var(--ink) 25%,transparent);font:inherit;background:#fff;color:#1d1d1f}
+.lp-star{background:none;border:0;padding:0;cursor:pointer}
+.lp-file{display:grid;gap:6px;font-size:14px}
+.lp-sticky{position:fixed;left:0;right:0;bottom:0;z-index:20;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 20px;background:var(--bg);border-top:1px solid color-mix(in srgb,var(--ink) 15%,transparent)}
+.lp-sticky span{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(max-width:820px){.lp-product,.lp-rgrid{grid-template-columns:1fr}.lp-hero{aspect-ratio:4/5;border-radius:0}}
+@media(prefers-reduced-motion:reduce){.lp-hero>img{transition:none}}
+`;
