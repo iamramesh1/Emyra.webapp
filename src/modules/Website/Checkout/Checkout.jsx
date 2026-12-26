@@ -38,6 +38,7 @@ const Checkout = () => {
   // If a productId is present, this is a "Buy Now" checkout scoped to
   // just that item; otherwise it's a normal full-cart checkout.
   const productId = searchParams.get("productId");
+  const variantId = searchParams.get("variantId");
 
   const [cart, setCart] = useState([]);
   const [addresses, setAddresses] = useState([]);
@@ -61,20 +62,62 @@ const Checkout = () => {
           ? productService.getProduct(productId).then((product) => {
               if (!product) throw new Error("Product was not found.");
               const id = product.id ?? product.Id ?? product.productId ?? product.ProductId ?? productId;
+              const variant = variantId
+                ? (product.variants ?? product.Variants ?? []).find((item) =>
+                    String(item.id ?? item.Id ?? item.variantId ?? item.VariantId) === String(variantId)
+                  )
+                : null;
+              if (variantId && !variant) {
+                throw new Error("The selected variation was not returned by the product details API.");
+              }
+              const variantLabel = variant
+                ? [variant.colour ?? variant.Colour ?? variant.color ?? variant.Color,
+                    variant.size ?? variant.Size,
+                    variant.style ?? variant.Style,
+                    (variant.itemCount ?? variant.ItemCount) ? `Pack of ${variant.itemCount ?? variant.ItemCount}` : ""]
+                    .filter(Boolean)
+                    .join(" · ")
+                : "";
+              const productName = product.title ?? product.Title ?? product.productName ?? product.ProductName ?? "Product";
               return [{
-                id,
+                id: variantId ? `${id}:${variantId}` : id,
                 productId: id,
-                title: product.title ?? product.Title ?? product.productName ?? product.ProductName ?? "Product",
+                variantId: variant?.id ?? variant?.Id ?? variant?.variantId ?? variant?.VariantId,
+                variantLabel,
+                title: productName,
                 category: product.category ?? product.Category ?? "",
-                image: product.image ?? product.Image ?? product.imageurl ?? product.ImageUrl ?? "",
-                price: Number(product.price ?? product.Price ?? 0),
+                image: variant?.images?.[0] ?? variant?.imageUrls?.[0] ?? product.image ?? product.Image ?? product.imageurl ?? product.ImageUrl ?? "",
+                price: Number(variant?.price ?? variant?.Price ?? product.price ?? product.Price ?? 0),
+                codCharge: Number(product.codCharge ?? product.CODCharge ?? 0),
                 quantity: 1,
               }];
             })
           : cartService.getCart(),
         checkoutService.getAddresses(),
       ]);
-      setCart(checkoutItems);
+      let itemsWithCodCharges = checkoutItems;
+      if (!productId) {
+        const missingChargeItems = checkoutItems.filter((item) =>
+          (item.codCharge === undefined || item.codCharge === null) &&
+          (item.productId ?? item.id)
+        );
+        const productIds = [...new Set(missingChargeItems.map((item) => String(item.productId ?? item.id)))];
+        const productsById = new Map(await Promise.all(productIds.map(async (itemProductId) => [
+          itemProductId,
+          await productService.getProduct(itemProductId),
+        ])));
+        itemsWithCodCharges = checkoutItems.map((item) => {
+          if (item.codCharge !== undefined && item.codCharge !== null) return item;
+          const itemProductId = item.productId ?? item.id;
+          const product = productsById.get(String(itemProductId));
+          return {
+            ...item,
+            codCharge: Number(product?.codCharge ?? product?.CODCharge ?? 0),
+            image: item.image || product?.image || "",
+          };
+        });
+      }
+      setCart(itemsWithCodCharges);
       setAddresses(addressList || []);
 
       const defaultAddr =
@@ -90,22 +133,27 @@ const Checkout = () => {
     } finally {
       setLoading(false);
     }
-  }, [productId]);
+  }, [productId, variantId]);
 
   // ── Step 1: must be logged in before anything else ────────────────────
   useEffect(() => {
     if (!isLoggedIn()) {
-      const redirect = productId ? `/checkout?productId=${encodeURIComponent(productId)}` : "/checkout";
+      const redirect = productId
+        ? `/checkout?productId=${encodeURIComponent(productId)}${variantId ? `&variantId=${encodeURIComponent(variantId)}` : ""}`
+        : "/checkout";
       navigate(`/login?redirect=${encodeURIComponent(redirect)}`);
       return;
     }
     Promise.resolve().then(loadAll);
-  }, [loadAll, navigate, productId]);
+  }, [loadAll, navigate, productId, variantId]);
 
   // ── Totals ──────────────────────────────────────────────────────────
   const subtotal = cart.reduce((s, i) => s + i.price * i.quantity, 0);
   const discount = subtotal * 0.1;
-  const total = subtotal - discount;
+  const codCharge = paymentMethod === "COD"
+    ? cart.reduce((sum, item) => sum + Number(item.codCharge ?? item.CODCharge ?? 0) * item.quantity, 0)
+    : 0;
+  const total = subtotal - discount + codCharge;
 
   // ── Address form handlers ──────────────────────────────────────────
   const handleChange = (e) => setForm((f) => ({ ...f, [e.target.name]: e.target.value }));
@@ -150,6 +198,7 @@ const Checkout = () => {
     addressId: selectedId,
     items: cart.map((i) => ({
       productId: i.productId ?? i.id,
+      ...(i.variantId != null ? { variantId: i.variantId } : {}),
       quantity: i.quantity,
       price: i.price,
     })),
@@ -457,7 +506,7 @@ const Checkout = () => {
               {cart.map((item) => (
                 <div key={item.id} style={{ display: "flex", justifyContent: "space-between", fontSize: 13, color: "var(--text2)" }}>
                   <span style={{ maxWidth: 200, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                    {item.title} × {item.quantity}
+                    {item.title}{item.variantLabel ? ` · ${item.variantLabel}` : ""} × {item.quantity}
                   </span>
                   <span>₹{(item.price * item.quantity).toFixed(2)}</span>
                 </div>
@@ -473,6 +522,12 @@ const Checkout = () => {
                 <span>Discount</span>
                 <span>-₹{discount.toFixed(2)}</span>
               </div>
+              {paymentMethod === "COD" && codCharge > 0 && (
+                <div style={{ display: "flex", justifyContent: "space-between", fontSize: 14, color: "var(--text2)" }}>
+                  <span>Cash on Delivery charge</span>
+                  <span>₹{codCharge.toFixed(2)}</span>
+                </div>
+              )}
               <div style={{ display: "flex", justifyContent: "space-between", fontSize: 14, color: "var(--text2)" }}>
                 <span>Shipping</span>
                 <span style={{ color: "var(--success)" }}>FREE</span>

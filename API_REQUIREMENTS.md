@@ -26,13 +26,110 @@ local disk path is not itself a browser-accessible image URL.
 
 ---
 
+## Dynamic storefront homepage
+
+The homepage reads curated campaigns from a public endpoint and continues to
+use the existing product catalogue and product-detail APIs. This keeps the API
+service base URL and product endpoints unchanged; product links retain the
+product ID in their friendly URL.
+
+### Public homepage response
+
+**🆕 `GET /HomePage/GetPublished`** (no authentication)
+
+Return the published configuration in the standard response envelope. Hero
+slides are ordered by `sortOrder`; the storefront displays at most three. Each
+slide must reference a live product so its click-through opens the existing
+product detail page.
+
+```json
+{
+  "success": true,
+  "data": {
+    "heroSlides": [
+      {
+        "id": 1,
+        "productId": 42,
+        "sortOrder": 1,
+        "isActive": true,
+        "title": "A cover made for your split AC",
+        "description": "Product-specific campaign copy.",
+        "eyebrow": "SPLIT AC COVERS",
+        "imageUrl": "https://api.example.com/HomePageImages/split-ac-cover.webp",
+        "product": {
+          "id": 42,
+          "productName": "Split AC Cover",
+          "category": "Appliance Covers",
+          "price": 799,
+          "mrp": 999
+        }
+      }
+    ],
+    "activeOffer": {
+      "id": 7,
+      "isActive": true,
+      "title": "A little extra value for your home",
+      "description": "Offer description.",
+      "badgeText": "LIMITED-TIME OFFER",
+      "imageUrl": "https://api.example.com/HomePageImages/latest-offer.webp",
+      "productId": 42,
+      "startsAt": "2026-12-01T00:00:00Z",
+      "endsAt": "2026-12-31T23:59:59Z",
+      "product": {
+        "id": 42,
+        "productName": "Split AC Cover",
+        "price": 799,
+        "mrp": 999
+      }
+    }
+  },
+  "message": "Published homepage content"
+}
+```
+
+Return campaign image URLs that browsers can load; do not return server disk
+paths. Validate that referenced products are published and available. Offer
+dates are optional, but when supplied the API should publish the offer only
+inside that date range.
+
+### Admin configuration
+
+Suggested authenticated admin routes:
+
+- **🆕 `GET /HomePage/GetAllAdmin`** - return all slides and offers, including
+  unpublished records, for the editor.
+- **🆕 `PUT /HomePage/Configure`** - save the ordered slides and active offer
+  together, validating product IDs and image URLs before publishing.
+
+The admin editor should let an authorized user select existing products,
+choose the slide order (up to three), set campaign text, upload/select image
+media, and configure one active offer with optional start/end dates. Product
+selection must persist `productId`, not a product name or a copied product
+record. Keep media uploads on the existing media service and return public
+URLs from it.
+
+Suggested SQL storage is a singleton `HomePageMaster` plus child
+`HomePageHeroSlide` and `HomePageOffer` tables. Store product foreign keys,
+sort order, active state, campaign copy, image URL, and offer schedule; save
+configuration transactionally. Suggested stored procedures are
+`usp_HomePage_GetPublished`, `usp_HomePage_GetAllAdmin`, and
+`usp_HomePage_SaveConfiguration`. These are requirements only: this workspace
+contains the frontend, so the .NET API, SQL tables, procedures, and admin
+editor endpoint implementation must be added to the backend project.
+
+If `GET /HomePage/GetPublished` is not available, the storefront temporarily
+builds the carousel from the existing product catalogue and shows a notice.
+This fallback is not persisted admin configuration.
+
+---
+
 ## 1. Cart — `src/services/cartService.js` (digitalApi)
 
 | Method | Endpoint | Status | Notes |
 |---|---|---|---|
 | GET | `/cart/GetCartbyuserid` | ✅ | Full cart for the logged-in user |
 | GET | `/cart/GetCartbyproduct?productid={id}` | ✅ | Used by the "Buy Now" flow to scope checkout to one item |
-| POST | `/cart/Create` `{ProductId, Quantity, Price}` | ✅ | Add / increment |
+| POST | `/cart/Create` `{ProductId, VariantId?, Quantity, Price}` | ✅ | Add / increment; `VariantId` is required for a variation so different variants remain separate cart lines |
 | PUT | `/cart/{cartItemId}` `{quantity}` | ✅ | Update quantity |
 | DELETE | `/cart/Delete/{cartItemId}` | ✅ | Remove one line |
 | DELETE | `/cart/ClearCart` | ✅ | Called after a full-cart order is placed |
@@ -40,6 +137,10 @@ local disk path is not itself a browser-accessible image URL.
 Guest (not logged in) carts are handled entirely client-side via
 `localStorage`, and merged into the server cart automatically right after
 login (`cartService.mergeGuestCart()`, now actually called from `login.jsx`).
+For variation products, `GET /cart/GetCartbyuserid` must return each line's
+`VariantId` and selected variant data (including its `ImageUrls` or a nested
+`Variant` object). Order item payloads must preserve that same `variantId`;
+otherwise checkout cannot order the selected stock-keeping unit.
 
 ---
 
@@ -148,7 +249,7 @@ curl -X POST "https://localhost:7254/api/Orders/55/tracking" \
 ```json
 {
   "addressId": 12,
-  "items": [{ "productId": 1, "quantity": 2, "price": 499.0 }],
+  "items": [{ "productId": 1, "variantId": 101, "quantity": 2, "price": 499.0 }],
   "subtotal": 998.0,
   "discount": 99.8,
   "total": 898.2,
@@ -249,7 +350,9 @@ mark the order paid.
 
 ---
 
-## 5. Shipment / Tracking — `src/services/shipmentService.js` (digitalApi)
+## 5. Shipment / Tracking — `digitalApi`
+
+### Checkout/customer shipment endpoints — `src/services/shipmentService.js`
 
 | Method | Endpoint | Status | Notes |
 |---|---|---|---|
@@ -257,6 +360,27 @@ mark the order paid.
 | POST | `/Shipment/tracking/add` | ✅ | Admin adds a tracking event |
 | GET | `/Shipment/ByOrder/{orderId}` | 🆕 | Fetch shipment (courier, tracking #, status) for an order |
 | GET | `/Shipment/tracking/{shipmentId}` | 🆕 | Full tracking-event history, for a live timeline UI |
+
+### Admin courier integration — `src/services/deliveryService.js`
+
+The order-management screen uses the courier-backed `ShipmentsController`
+routes below. `DIGITAL_API_URL` already includes `/api`.
+
+| Method | Endpoint | Use |
+|---|---|---|
+| GET | `/DeliveryPartners/Getpartner` | Load delivery partners; only active partners are selectable |
+| POST | `/shipments?orderId={id}&partnerId={id}` | Create a shipment for an order and selected partner |
+| GET | `/shipments/order/{orderId}` | Load the order's existing shipment |
+| POST | `/shipments/{id}/reconcile` | Reconcile courier status |
+| POST | `/shipments/{id}/cancel` | Cancel shipment |
+| GET | `/shipments/{id}/track` | Fetch raw courier tracking response |
+| GET | `/shipments/{id}/label` | Fetch label response; absolute HTTP(S) label URLs are opened separately |
+
+`ShipmentsController` explicitly uses `[Route("api/shipments")]`. The supplied
+`DeliveryPartnersController` has no class-level route in the snippet, so its
+`BaseController` route configuration must expose the action URL
+`/DeliveryPartners/Getpartner`; its two `[HttpGet]` actions must resolve to
+distinct routes (for example, through an action-name route).
 
 ---
 
@@ -401,90 +525,380 @@ Return `400` for invalid names/parent IDs, `404` for missing records, and
 `409` rather than deleting a category or subcategory that is still assigned
 to products. Every mutation requires an admin role.
 
-### Multiple product images
+### Product creation, variations, and media
 
-`POST /Product/UploadImages` accepts `multipart/form-data` with a `productId`
-field and one or more files under the repeated `images` field. The product
-must already exist: on create, the admin first saves all product fields with
-`POST /Product/Create`, reads the new product ID from the response, then
-uploads the image files with that ID. On edit, the existing product ID is
-used. The API must associate every uploaded image with that product ID and
-return one URL per uploaded file in upload order. The current admin accepts
-PNG, JPEG, WebP, and GIF files; the API must verify content as well as the
-declared MIME type and apply server-side size limits:
+The Add Product form first uploads images using
+`POST /Product/UploadTempImages` with `multipart/form-data` and one or more
+files under the repeated `images` field. Return one public URL per file, in
+upload order, in `data.ImageUrls` (or `data.imageUrls`). Absolute HTTP/HTTPS
+URLs are preferred; public routes such as `/ProductImages/file.jpg` or
+`/uploads/product-images/file.jpg` are also accepted and are resolved against
+the Digital API host by the frontend. The
+first URL is the main product image. The form accepts up to 9 product images and 9 images
+per variation; images must be PNG, JPEG, WebP, or GIF, at most 5 MB each, with
+a longest side of at least 1000 pixels. Verify file contents and enforce limits
+on the server:
 
 ```text
-productId = 42
 images = <first image file>
 images = <second image file>
 ```
 
-The success response:
+Example response:
 ```json
 {
   "success": true,
   "data": {
-    "imageUrls": [
-      "https://cdn.example.com/products/abc-front.jpg",
-      "https://cdn.example.com/products/abc-back.jpg"
+    "ImageUrls": [
+      "https://cdn.example.com/products/ac-front.jpg",
+      "https://cdn.example.com/products/ac-back.jpg"
     ]
   },
   "message": "Images uploaded."
 }
 ```
 
-After upload, the admin updates the same product ID with the returned URLs.
-On product create/update, keep the existing `Imageurl` field as the primary
-image for older clients and persist the full ordered image list in
-`ImageUrls`:
+The form then sends `POST /Product/Create` with product data and the uploaded
+URLs. Persist all ordered images in `ImageUrls`; for older clients, expose the
+first URL as `Imageurl` in API responses. For example:
 ```json
-// Product/Create or Product/Update/{id} JSON request fields (relevant subset)
 {
-  "ProductsName": "Cotton shirt",
-  "Category": "Apparel",
-  "SubCategory": "Shirts",
-  "Imageurl": "https://cdn.example.com/products/abc-front.jpg",
+  "Brand": "EMYRA",
+  "ProductsName": "Split AC cover",
+  "SKU": "AC-COVER",
+  "ProductCode": "AC-001",
+  "Category": "Appliance Covers",
+  "ParentSubCategory": "Air Conditioner Covers",
+  "SubCategory": "Split AC Covers",
+  "ShortDescription": "Protective cover for split air conditioners.",
+  "LongDescription": "A durable cover designed to protect a split air conditioner from dust and everyday wear.",
+  "BulletPoints": ["Easy to fit", "Durable fabric"],
+  "Price": 0,
+  "MRP": 799,
+  "Stock": 0,
+  "Material": "Polyester",
+  "CountryOfOrigin": "India",
   "ImageUrls": [
-    "https://cdn.example.com/products/abc-front.jpg",
-    "https://cdn.example.com/products/abc-back.jpg"
-  ]
+    "https://cdn.example.com/products/ac-front.jpg",
+    "https://cdn.example.com/products/ac-back.jpg"
+  ],
+  "VariantType": "ColourSize",
+  "Variants": [
+    {
+      "SKU": "AC-COVER-BLUE-M",
+      "Colour": "Blue",
+      "Size": "Medium",
+      "Style": "",
+      "ItemCount": 0,
+      "Price": 599,
+      "MRP": 799,
+      "Stock": 25,
+      "Barcode": "8901234567890",
+      "ImageUrls": ["https://cdn.example.com/products/ac-blue.jpg"]
+    }
+  ],
+  "ComboItems": [],
+  "IsActive": true,
+  "Status": "Active"
 }
 ```
 
-`POST /Product/Create` and `PUT /Product/Update/{id}` respond with the saved
-product so the admin can confirm the assigned category and image list:
+`VariantType` is `None`, `Colour`, `ColourSize`, `NumberOfItems`, `Style`, or
+`Combo`. For non-combo variations, persist each variation's SKU, applicable
+colour/size/style/item count, price, MRP, stock, barcode, and ordered
+`ImageUrls`. For `Combo`, persist `ComboItems` as
+`{ "ChildProductId": <id>, "Quantity": 1 }` entries. The create response must
+return the new ID as `data.Id` or `data.id`.
+
+If a video is selected, the form posts `multipart/form-data` to
+`POST /Product/UploadVideo` with `productId` and a `video` file (MP4 or WebM,
+up to 50 MB). Store it against that product and expose its public URL as
+`videoUrl` from the detail endpoint. Return an explicit error if upload fails;
+retrying must not create a duplicate product.
+
+`GET /Product/GetAll` and `/Product/GetbyProductid/{id}` are the existing public
+catalogue endpoints. Keep the configured API base URL and these request paths
+unchanged. The example category URL
+`/products/appliance-covers/air-conditioner-covers/split-ac-covers` is a
+frontend category listing route. Clicking a product must navigate to a
+product-detail route with the product slug and ID appended, for example
+`/products/appliance-covers/air-conditioner-covers/split-ac-covers/split-ac-cover-42`.
+The ID suffix is required: the detail page extracts it and calls the existing
+`GET /Product/GetbyProductid/{id}` endpoint. Do not send the friendly URL to
+the API or change `DIGITAL_API_URL` or any API request paths.
+
+For the home page and product listings, `GET /Product/GetAll` must return each
+product's stable `id`, `productName`, `price`, `mrp` (when available),
+`category`, `parentSubCategory`, `subCategory`, `longDescription`, and ordered
+image URLs (`ImageUrls` or `images`). It must also return `Stock` and `Variants`
+with each variant's `Stock`. For variant products, expose the sum of variant
+stock as the product's `Stock`; the frontend also derives this total from
+`Variants` when the parent `Stock` is null. These fields let the home page
+render product cards and generate a detail URL containing the correct ID.
+Return category names in the response; the frontend does not hard-code them.
+
+The admin product table uses `GET /Product/GetAllAdmin` with the existing
+`stockFilter=in|out` query parameter. Return each row's `Variants` and variant
+stock values, and apply the stock filter against total variant stock for
+variant products (not the parent product's `Stock`, which may be zero or null).
+This keeps paging and stock filtering correct across the complete admin
+catalogue.
+
+The existing `/Product/GetbyProductid/{id}` response supplies the product
+detail page. Return the fields consumed by the page in the standard `data`
+envelope; collections with no entries must be empty arrays:
 ```json
 {
   "success": true,
   "data": {
     "Id": 42,
-    "ProductsName": "Cotton shirt",
-    "Category": "Apparel",
-    "SubCategory": "Shirts",
-    "Imageurl": "https://cdn.example.com/products/abc-front.jpg",
-    "ImageUrls": [
-      "https://cdn.example.com/products/abc-front.jpg",
-      "https://cdn.example.com/products/abc-back.jpg"
-    ]
+    "ProductName": "Split AC cover",
+    "SKU": "AC-COVER",
+    "ProductCode": "AC-001",
+    "Brand": "EMYRA",
+    "Trader": "EMYRA",
+    "Category": "Appliance Covers",
+    "ParentSubCategory": "Air Conditioner Covers",
+    "SubCategory": "Split AC Covers",
+    "ShortDescription": "Protective cover for split air conditioners.",
+    "LongDescription": "A durable cover designed to protect a split air conditioner from dust and everyday wear.",
+    "BulletPoints": ["Easy to fit", "Durable fabric"],
+    "Price": 599,
+    "MRP": 799,
+    "Stock": 25,
+    "CODCharge": 35,
+    "ImageUrls": ["https://cdn.example.com/products/ac-front.jpg", "https://cdn.example.com/products/ac-back.jpg"],
+    "VideoUrl": "https://cdn.example.com/products/ac-demo.mp4",
+    "VariantType": "ColourSize",
+    "Variants": [
+      {
+        "Id": 101,
+        "SKU": "AC-COVER-BLUE-M",
+        "Colour": "Blue",
+        "Size": "Medium",
+        "Style": "",
+        "ItemCount": 0,
+        "Price": 599,
+        "MRP": 799,
+        "Stock": 25,
+        "ImageUrls": ["https://cdn.example.com/products/ac-blue.jpg"]
+      }
+    ],
+    "ComboItems": [],
+    "Material": "Polyester",
+    "Color": "",
+    "Size": "",
+    "Dimensions": "90 x 30 x 25 cm",
+    "Weight": 0.4,
+    "CountryOfOrigin": "India",
+    "Manufacturer": "EMYRA",
+    "ManufacturerAddress": "Delhi, India",
+    "PackerName": "EMYRA",
+    "PackerAddress": "Delhi, India",
+    "Policies": [{ "Title": "Returns", "Content": "Eligible for return within 7 days." }],
+    "Faqs": [{ "Title": "Is it washable?", "Content": "Yes, hand wash gently." }],
+    "Related": [
+      {
+        "Id": 43,
+        "Name": "Window AC cover",
+        "Brand": "EMYRA",
+        "Category": "Appliance Covers",
+        "ParentSubCategory": "Air Conditioner Covers",
+        "SubCategory": "Window AC Covers",
+        "ImageUrl": "https://cdn.example.com/products/window-ac.jpg",
+        "Price": 499,
+        "MRP": 699
+      }
+    ],
+    "RatingAverage": 4.5,
+    "RatingCount": 12
   },
-  "message": "Product saved."
+  "message": "Product retrieved successfully."
 }
 ```
 
-`POST /Product/Create` must return the newly created ID in `data.Id` (or
-`data.id`) so the frontend can link subsequent image uploads. The upload
-endpoint must reject unknown product IDs and must not attach images to a
-different product. If image upload fails after product creation, the product
-record remains saved without the newly uploaded images; the API should return
-a clear 4xx error and the frontend will report the failure.
+Return each product's configured `CODCharge` in both the detail and cart
+responses (or at least in the detail response used by checkout). Return each
+variation's stable `Id` (or `VariantId`), SKU, option values,
+price/MRP, stock, and ordered `ImageUrls` so customers can choose a variation
+and see its price, availability, and gallery. Return the sum of all variation
+stock as the parent product's `Stock`; the parent may have `Stock: 0` in storage,
+but that must not make all variations appear out of stock. Keep `Variants` as an
+array of objects (not a single flattened row), with all distinct variation
+records included. The detail page uses the chosen variant's stock and its own
+images; changing colour/size updates the gallery.
 
-`GET /Product/GetAll` and `/Product/GetbyProductid/{id}` are public catalogue
-endpoints and must include `id`, `productName`, `price`, `longDescription`,
-`category`, `subCategory`, and image data for every product. The home page,
-navigation, catalogue page, and B2B enquiry form derive available categories
-and subcategories from this product data; do not hard-code category labels in
-the frontend. The sample response previously omitted `subCategory`; include
-it to enable subcategory filters.
+Example for two colour variants with multiple photos each:
+```json
+{
+  "success": true,
+  "data": {
+    "Id": 42,
+    "ProductName": "Cotton shirt",
+    "Price": 0,
+    "MRP": 0,
+    "Stock": 13,
+    "ImageUrls": ["/ProductImages/shirt-main.jpg"],
+    "VariantType": "Colour",
+    "Variants": [
+      {
+        "Id": 101,
+        "SKU": "SHIRT-BLUE",
+        "Colour": "Blue",
+        "Price": 799,
+        "MRP": 999,
+        "Stock": 8,
+        "ImageUrls": [
+          "/ProductImages/shirt-blue-front.jpg",
+          "/ProductImages/shirt-blue-back.jpg"
+        ]
+      },
+      {
+        "Id": 102,
+        "SKU": "SHIRT-BLACK",
+        "Colour": "Black",
+        "Price": 849,
+        "MRP": 999,
+        "Stock": 5,
+        "ImageUrls": [
+          "/ProductImages/shirt-black-front.jpg",
+          "/ProductImages/shirt-black-back.jpg"
+        ]
+      }
+    ],
+    "ComboItems": [],
+    "Policies": [],
+    "Faqs": [],
+    "Related": []
+  }
+}
+```
+
+`GET /Product/GetAll` should return the same parent `Stock` total and variant
+stock values for listing cards. `GET /Product/GetbyProductid/{id}` must return
+the complete detail shape above. Both endpoints must return public paths/URLs,
+never a server disk path such as `D:\ProductImages\shirt.jpg`; the Digital API
+must serve `/ProductImages/...` and allow storefront requests.
+Also return video, specifications, policies, FAQs, and related products so the
+detail page can show the complete listing. Ratings are shown only when
+`ratingAverage` and `ratingCount` are present; discounts are calculated only
+when MRP is greater than price. The backend may use
+`dbo.usp_Product_GetPublic` internally, returning result sets in this order:
+product, bullet points, product images, variants, variant images, combo items,
+policies, FAQs, and related products. Policies and FAQs use `Title` and
+`Content`; keep the existing HTTP route and standard response envelope.
+
+### Product reviews
+
+The storefront product detail page uses these public endpoints. They are
+product-specific; do not use the landing-page review endpoint because it
+requires a landing-page slug.
+
+```http
+GET  /Product/GetReviews/public/{productId}/reviews
+POST /Product/AddReview/public/{productId}/reviews
+```
+
+The GET response includes the product's aggregate rating and all public reviews:
+
+```json
+{
+  "success": true,
+  "data": {
+    "productId": "44d0252d-cb32-4a0d-baa5-d18e01893fd1",
+    "ratingAverage": 4.5,
+    "ratingCount": 2,
+    "reviews": [
+      {
+        "id": "review-id",
+        "reviewerName": "Customer",
+        "rating": 5,
+        "comment": "Works well.",
+        "imageUrls": ["/uploads/reviews/review-photo.jpg"],
+        "videoUrl": null,
+        "createdDate": "2026-12-10T12:00:00Z"
+      }
+    ]
+  }
+}
+```
+
+The POST body uses the same fields as the landing-page review form (without
+`ProductId`, which is supplied by the route). Validate a 2-100 character name,
+a 1-5 rating, a comment of at most 2,000 characters, up to 5 public image URLs,
+and an optional public video URL. Return the created review and the new
+aggregate so the client can update the rating without reloading:
+
+```json
+{
+  "ReviewerName": "Customer",
+  "Rating": 5,
+  "Comment": "Works well.",
+  "ImageUrls": ["/uploads/reviews/review-photo.jpg"],
+  "VideoUrl": null
+}
+```
+
+```json
+{
+  "success": true,
+  "data": {
+    "review": {
+      "id": "review-id",
+      "reviewerName": "Customer",
+      "rating": 5,
+      "comment": "Works well.",
+      "imageUrls": ["/uploads/reviews/review-photo.jpg"],
+      "videoUrl": null,
+      "createdDate": "2026-12-10T12:00:00Z"
+    },
+    "ratingAverage": 4.7,
+    "ratingCount": 3
+  }
+}
+```
+
+Equivalent .NET request/response DTOs:
+
+```csharp
+public sealed record CreateProductReviewRequest(
+    string ReviewerName,
+    int Rating,
+    string? Comment,
+    IReadOnlyList<string>? ImageUrls,
+    string? VideoUrl);
+
+public sealed record ProductReviewDto(
+    Guid Id,
+    string ReviewerName,
+    int Rating,
+    string? Comment,
+    IReadOnlyList<string> ImageUrls,
+    string? VideoUrl,
+    DateTime CreatedDate);
+
+public sealed record ProductReviewsResponse(
+    Guid ProductId,
+    decimal RatingAverage,
+    int RatingCount,
+    IReadOnlyList<ProductReviewDto> Reviews);
+
+public sealed record CreateProductReviewResponse(
+    ProductReviewDto Review,
+    decimal RatingAverage,
+    int RatingCount);
+```
+
+Wrap the DTOs in the API's existing `{ "success": true, "data": ... }`
+envelope. Return explicit validation/not-found errors and ensure the GET
+aggregate is based on the same public reviews returned in `reviews`.
+
+Development smoke test (replace the ID with a real product ID):
+```sh
+curl -k "https://localhost:7254/api/Product/GetbyProductid/<PRODUCT_ID>"
+```
+Do not use `-k` outside local development; production must use a valid TLS
+certificate.
 
 The catalogue accepts optional, comma-separated filter query parameters.
 Within one facet the selected values are ORed; selected category and
@@ -539,12 +953,20 @@ JSON-encoded `images` string, for example:
 ```
 
 Image paths may be absolute public URLs or paths relative to the digital API
-host (for example `/ProductImages/ac-cover.png`). Do not return an operating
-system disk path such as `D:/ProductImages/image.png` as the image URL.
+host (for example `/ProductImages/ac-cover.png` or
+`/uploads/product-images/ac-cover.png`). Do not return an operating system
+disk path such as `D:/ProductImages/image.png` as the image URL.
 Instead expose the stored file through static-file hosting and return
 `/ProductImages/image.png` (or its absolute public URL). The frontend
 normalizes legacy `D:/ProductImages/...` values to that public route, but the
 backend must ensure the route is served and accessible to storefront users.
+The exact sample URL
+`https://emyra.in/uploads/product-images/0be8bdc55a194fb7a5bdae7b875136c3.png`
+currently responds with `Content-Type: text/html` instead of an image. The IIS
+site must map `/uploads/product-images/*` to the real upload directory, return
+the image bytes with an image MIME type (for PNG, `image/png`), and avoid
+rewriting missing image paths to the SPA's `index.html`. Test this public URL
+after deployment before expecting it to render in the storefront.
 `ImageUrls` is an ordered array of public image URLs; the first entry is the
 storefront cover image. If a legacy product only has `Imageurl`, expose it as
 the first (and only) item in `ImageUrls`. Upload responses must not report

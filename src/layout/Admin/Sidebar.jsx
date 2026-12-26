@@ -10,6 +10,7 @@ function Sidebar() {
     { name: "Dashboard", path: "/dashboard", icon: <FaHome /> },
     { name: "Users", path: "/users", icon: <FaUsers /> },
     { name: "Landing pages", path: "/LandingPages", icon: <FaRegNewspaper /> },
+    { name: "Homepage campaigns", path: "/HomepageCampaigns", icon: <FaRegNewspaper /> },
     { name: "Products & Approvals", path: "/ProductManagement", icon: <FaBox /> },
     { name: "Categories", path: "/CategoryManagement", icon: <FaTags /> },
     { name: "Orders & Payments", path: "/Ordermanage", icon: <FaShoppingBag /> },
@@ -21,11 +22,12 @@ function Sidebar() {
 
   return (
     <aside className={`sidebar ${sidebarOpen ? "open" : "closed"}`}>
-      <div className="logo">{sidebarOpen ? "⚡ amarud" : "NX"}
+      <div className="logo">{sidebarOpen ? "⚡ Emyra" : "NX"}
         
       </div>
       <ul className="menu-list">
         {menus.map((menu, index) => (
+          
           <li key={index} className={pathname === menu.path || pathname.startsWith(`${menu.path}/`) ? "active" : ""}>
             <Link to={menu.path}>
               <span className="menu-icon">{menu.icon}</span>

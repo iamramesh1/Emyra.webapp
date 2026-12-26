@@ -19,9 +19,35 @@ function getRows(response) {
   return rows;
 }
 
+function normalizeSub(s, categoryId) {
+  return {
+    id: s.id ?? s.Id ?? s.subCategoryId ?? s.SubCategoryId,
+    categoryId: s.categoryId ?? s.CategoryId ?? categoryId,
+    parentSubCategoryId: s.parentSubCategoryId ?? s.ParentSubCategoryId ?? null,
+    name: s.subCategoryName ?? s.SubCategoryName ?? s.name ?? s.Name ?? "",
+    description: s.description ?? s.Description ?? "",
+    isActive: s.isActive ?? s.IsActive ?? true,
+    subCategories: getSubCategories(s).map((c) => normalizeSub(c, categoryId)),
+  };
+}
+
+function normalizeCategory(c) {
+  const id = c.id ?? c.Id ?? c.categoryId ?? c.CategoryId;
+  return {
+    id,
+    name: c.categoryName ?? c.CategoryName ?? c.name ?? c.Name ?? "",
+    description: c.description ?? c.Description ?? "",
+    isActive: c.isActive ?? c.IsActive ?? true,
+    subCategories: getSubCategories(c).map((s) => normalizeSub(s, id)),
+  };
+}
+
 const categoryService = {
   async getCategories() {
-    return getRows(await digitalApi.get("/Category/GetAllAdmin"));
+    // return getRows(await digitalApi.get("/Category/GetAllAdmin"));
+    
+  return getRows(await digitalApi.get("/Category/GetAllAdmin"));
+
   },
 
   async createCategory(category) {

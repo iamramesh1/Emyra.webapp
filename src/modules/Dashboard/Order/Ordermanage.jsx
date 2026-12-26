@@ -18,6 +18,7 @@ import {
 import axios from "axios";
 import env from "../../../config/env";
 import orderService from "../../../services/orderService";
+import deliveryService, { errMsg } from "../../../services/deliveryService";
 
 // ==========================================
 // CONFIG / API CLIENT
@@ -108,6 +109,30 @@ function canCancelOrder(status) {
 
 function canDownloadInvoice(status) {
   return ["confirmed", "approved", "dispatched", "delivered"].includes(String(status || "").trim().toLowerCase());
+}
+
+function formatIntegrationResult(value) {
+  if (typeof value === "string") {
+    try {
+      return JSON.stringify(JSON.parse(value), null, 2);
+    } catch {
+      return value;
+    }
+  }
+  return JSON.stringify(value, null, 2);
+}
+
+function getLabelUrl(value) {
+  const candidate = typeof value === "string"
+    ? value.trim()
+    : value?.labelUrl ?? value?.LabelUrl ?? value?.url ?? value?.Url;
+  if (typeof candidate !== "string") return "";
+  try {
+    const url = new URL(candidate);
+    return url.protocol === "http:" || url.protocol === "https:" ? url.href : "";
+  } catch {
+    return "";
+  }
 }
 
 function mapItemFromApi(i) {
@@ -231,6 +256,59 @@ function OrderDetailModal({ orderId, onClose, onChanged, onDownloadInvoice, down
   const [trackingLocation, setTrackingLocation] = useState("");
   const [trackingRemarks, setTrackingRemarks] = useState("");
   const [addingTracking, setAddingTracking] = useState(false);
+  const [deliveryPartners, setDeliveryPartners] = useState([]);
+  const [selectedPartnerId, setSelectedPartnerId] = useState("");
+  const [loadingPartners, setLoadingPartners] = useState(false);
+  const [creatingShipment, setCreatingShipment] = useState(false);
+  const [partnerError, setPartnerError] = useState("");
+  const [shipment, setShipment] = useState(null);
+  const [loadingShipment, setLoadingShipment] = useState(true);
+  const [shipmentError, setShipmentError] = useState("");
+  const [shipmentAction, setShipmentAction] = useState("");
+  const [trackingResult, setTrackingResult] = useState(null);
+  const [labelResult, setLabelResult] = useState(null);
+
+  useEffect(() => {
+    let active = true;
+    const loadDeliveryPartners = async () => {
+      setLoadingPartners(true);
+      setPartnerError("");
+      try {
+        const partners = await deliveryService.listPartners();
+        const mappedPartners = partners.filter((partner) => partner.id != null && partner.name && partner.isActive);
+        if (active) setDeliveryPartners(mappedPartners);
+      } catch (err) {
+        console.error("loadDeliveryPartners failed:", err);
+        if (active) setPartnerError(errMsg(err, "Couldn't load delivery partners."));
+      } finally {
+        if (active) setLoadingPartners(false);
+      }
+    };
+
+    loadDeliveryPartners();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    deliveryService.listShipments(orderId)
+      .then((shipments) => {
+        if (active) setShipment(shipments[0] ?? null);
+      })
+      .catch((err) => {
+        console.error("loadShipment failed:", err);
+        if (active) setShipmentError(errMsg(err, "Couldn't load shipment details."));
+      })
+      .finally(() => {
+        if (active) setLoadingShipment(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [orderId]);
 
   const loadDetail = useCallback(async () => {
     if (!orderId) return;
@@ -327,6 +405,95 @@ function OrderDetailModal({ orderId, onClose, onChanged, onDownloadInvoice, down
       );
     } finally {
       setAddingTracking(false);
+    }
+  };
+
+  const handleCreateShipment = async () => {
+    const partner = deliveryPartners.find((item) => String(item.id) === selectedPartnerId);
+    if (!partner) {
+      notify("Select a delivery partner first.", "error");
+      return;
+    }
+    if (shipment) {
+      notify("This order already has a shipment.", "error");
+      return;
+    }
+
+    setCreatingShipment(true);
+    try {
+      const created = await deliveryService.createShipment(orderId, partner.id);
+      setShipment(created);
+      setShipmentError("");
+      notify("Shipment created.");
+      onChanged();
+    } catch (err) {
+      console.error("handleCreateShipment failed:", err);
+      notify(errMsg(err, "Couldn't create the shipment."), "error");
+    } finally {
+      setCreatingShipment(false);
+    }
+  };
+
+  const handleReconcileShipment = async () => {
+    if (!shipment?.id) return;
+    setShipmentAction("reconcile");
+    try {
+      setShipment(await deliveryService.reconcile(shipment.id));
+      setTrackingResult(null);
+      setLabelResult(null);
+      notify("Shipment status reconciled.");
+    } catch (err) {
+      console.error("handleReconcileShipment failed:", err);
+      notify(errMsg(err, "Couldn't reconcile the shipment."), "error");
+    } finally {
+      setShipmentAction("");
+    }
+  };
+
+  const handleCancelShipment = async () => {
+    if (!shipment?.id) return;
+    if (!window.confirm("Cancel this shipment with the delivery partner?")) return;
+    setShipmentAction("cancel");
+    try {
+      await deliveryService.cancelShipment(shipment.id);
+      setShipment((current) => current ? { ...current, status: "Cancelled" } : current);
+      setTrackingResult(null);
+      setLabelResult(null);
+      notify("Shipment cancelled.");
+      onChanged();
+    } catch (err) {
+      console.error("handleCancelShipment failed:", err);
+      notify(errMsg(err, "Couldn't cancel the shipment."), "error");
+    } finally {
+      setShipmentAction("");
+    }
+  };
+
+  const handleTrackShipment = async () => {
+    if (!shipment?.id) return;
+    setShipmentAction("track");
+    try {
+      setTrackingResult(await deliveryService.track(shipment.id));
+      setLabelResult(null);
+    } catch (err) {
+      console.error("handleTrackShipment failed:", err);
+      notify(errMsg(err, "Couldn't fetch shipment tracking."), "error");
+    } finally {
+      setShipmentAction("");
+    }
+  };
+
+  const handleGetShipmentLabel = async () => {
+    if (!shipment?.id) return;
+    setShipmentAction("label");
+    try {
+      setLabelResult(await deliveryService.label(shipment.id));
+      setTrackingResult(null);
+    } catch (err) {
+      console.error("handleGetShipmentLabel failed:", err);
+      notify(errMsg(err, "Couldn't fetch the shipment label."), "error");
+    } finally {
+      setShipmentAction("");
     }
   };
 
@@ -470,6 +637,118 @@ function OrderDetailModal({ orderId, onClose, onChanged, onDownloadInvoice, down
                   </button>
                 </div>
               </div>
+
+              <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                <label htmlFor="delivery-partner" style={filterLabelStyle}>Delivery Partner</label>
+                <div style={{ display: "flex", gap: 8 }}>
+                  <select
+                    id="delivery-partner"
+                    value={selectedPartnerId}
+                    onChange={(event) => setSelectedPartnerId(event.target.value)}
+                    disabled={loadingPartners || creatingShipment || deliveryPartners.length === 0}
+                    style={inputStyle}
+                  >
+                    <option value="">
+                      {loadingPartners ? "Loading partners..." : deliveryPartners.length ? "Select partner" : "No partners available"}
+                    </option>
+                    {deliveryPartners.map((partner) => (
+                      <option key={partner.id} value={String(partner.id)}>
+                        {partner.name}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={handleCreateShipment}
+                    disabled={loadingPartners || loadingShipment || creatingShipment || Boolean(shipment) || !selectedPartnerId}
+                    style={{ ...primaryButtonStyle, whiteSpace: "nowrap" }}
+                  >
+                    {creatingShipment ? <FaSpinner className="spin" /> : <FaTruck />}
+                    {creatingShipment ? "Creating..." : shipment ? "Shipment Created" : "Create Shipment"}
+                  </button>
+                </div>
+                {partnerError && <p role="alert" style={{ margin: 0, color: "#f87171", fontSize: 12 }}>{partnerError}</p>}
+              </div>
+
+              <div style={{ gridColumn: "1 / -1" }}>
+                {loadingShipment && (
+                  <p style={{ margin: 0, color: "var(--text2)", fontSize: 13 }}>
+                    <FaSpinner className="spin" style={{ marginRight: 8 }} /> Loading shipment...
+                  </p>
+                )}
+                {shipmentError && (
+                  <p role="alert" style={{ margin: 0, color: "#f87171", fontSize: 12 }}>{shipmentError}</p>
+                )}
+                {shipment && (
+                  <div style={{ padding: 16, background: "var(--surface2)", borderRadius: 10 }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12, flexWrap: "wrap" }}>
+                      <div>
+                        <h3 style={{ ...sectionHeadingStyle, margin: "0 0 8px" }}>Shipment</h3>
+                        <div style={{ display: "flex", gap: 16, flexWrap: "wrap", color: "var(--text2)", fontSize: 13 }}>
+                          <span>Status: <strong style={{ color: "var(--text)" }}>{shipment.status || "Unknown"}</strong></span>
+                          <span>Partner: <strong style={{ color: "var(--text)" }}>
+                            {deliveryPartners.find((item) => String(item.id) === String(shipment.partnerId))?.name || `#${shipment.partnerId}`}
+                          </strong></span>
+                          <span>AWB: <strong style={{ color: "var(--text)" }}>{shipment.awb || "Not assigned"}</strong></span>
+                          <span>Created: <strong style={{ color: "var(--text)" }}>{formatDate(shipment.createdOn)}</strong></span>
+                        </div>
+                      </div>
+                      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                        <button type="button" onClick={handleReconcileShipment} disabled={Boolean(shipmentAction)} style={secondaryButtonStyle}>
+                          {shipmentAction === "reconcile" ? <FaSpinner className="spin" /> : <FaTruck />}
+                          Reconcile
+                        </button>
+                        <button type="button" onClick={handleTrackShipment} disabled={Boolean(shipmentAction)} style={secondaryButtonStyle}>
+                          {shipmentAction === "track" ? <FaSpinner className="spin" /> : <FaMapMarkerAlt />}
+                          Track
+                        </button>
+                        <button type="button" onClick={handleGetShipmentLabel} disabled={Boolean(shipmentAction)} style={secondaryButtonStyle}>
+                          {shipmentAction === "label" ? <FaSpinner className="spin" /> : <FaDownload />}
+                          Get label
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleCancelShipment}
+                          disabled={Boolean(shipmentAction) || String(shipment.status).toLowerCase() === "cancelled"}
+                          style={{ ...secondaryButtonStyle, color: "#f87171" }}
+                        >
+                          {shipmentAction === "cancel" ? <FaSpinner className="spin" /> : <FaBan />}
+                          Cancel shipment
+                        </button>
+                      </div>
+                    </div>
+                    {(trackingResult !== null || labelResult !== null) && (
+                      <div style={{ marginTop: 12, borderTop: "1px solid var(--border)", paddingTop: 12 }}>
+                        {trackingResult !== null && (
+                          <details open>
+                            <summary style={{ cursor: "pointer", fontWeight: 600, fontSize: 13 }}>Courier tracking response</summary>
+                            <pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", fontSize: 12, marginBottom: 0 }}>
+                              {formatIntegrationResult(trackingResult)}
+                            </pre>
+                          </details>
+                        )}
+                        {labelResult !== null && (
+                          <div>
+                            {getLabelUrl(labelResult) ? (
+                              <a href={getLabelUrl(labelResult)} target="_blank" rel="noreferrer" style={{ color: "var(--accent)", fontWeight: 600 }}>
+                                Open shipment label
+                              </a>
+                            ) : (
+                              <>
+                                <div style={{ fontWeight: 600, fontSize: 13, marginBottom: 4 }}>Label response</div>
+                                <pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", fontSize: 12, marginBottom: 0 }}>
+                                  {formatIntegrationResult(labelResult)}
+                                </pre>
+                              </>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+
             </div>
 
             {/* ITEMS */}

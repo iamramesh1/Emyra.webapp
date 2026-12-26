@@ -1,7 +1,6 @@
-// src/services/landingPageService.js
-// Use the SAME axios instance that productService.js uses (baseURL should end with /api).
-//import api from "./api";
+
 import { digitalApi as api } from "./apiInstances";
+import env from "../config/env";
 
 const BASE = "/LandingPage";
 const unwrap = (res) => res.data?.data ?? res.data;
@@ -14,6 +13,19 @@ async function upload(path, file) {
   return data?.url ?? data?.Url;
 }
 
+function absoluteReviewMediaUrl(value) {
+  if (typeof value !== "string" || !value.trim()) {
+    throw new Error("The review media upload did not return a URL.");
+  }
+
+  const origin = new URL(env.DIGITAL_API_URL).origin;
+  const url = new URL(value.trim(), `${origin}/`);
+  if (!["http:", "https:"].includes(url.protocol)) {
+    throw new Error("The review media upload returned an invalid URL.");
+  }
+  return url.href;
+}
+
 const landingPageService = {
   // ---------- admin ----------
   async getAll() {
@@ -21,18 +33,17 @@ const landingPageService = {
     return Array.isArray(data) ? data : [];
   },
   async getById(id) {
-    return unwrap(await api.get(`${BASE}/${id}`));
+    return unwrap(await api.get(`${BASE}/GetById/${id}`));
   },
   async create(payload) {
     return unwrap(await api.post(`${BASE}/Create`, payload));
   },
   async update(id, payload) {
-    return unwrap(await api.put(`${BASE}/${id}`, payload));
+    return unwrap(await api.put(`${BASE}/Update/${id}`, payload));
   },
   async delete(id) {
-    return unwrap(await api.delete(`${BASE}/${id}`));
+    return unwrap(await api.delete(`${BASE}/Delete/${id}`));
   },
-  // slide images, gallery images and product video (admin only)
   uploadMedia(file) {
     return upload(`${BASE}/UploadMedia/media/uploadfile`, file);
   },
@@ -41,12 +52,21 @@ const landingPageService = {
   async getPublished(slug) {
     return unwrap(await api.get(`${BASE}/GetBySlug/public/${encodeURIComponent(slug)}`));
   },
-  // customer review images / video (anonymous)
-  uploadReviewMedia(file) {
-    return upload(`${BASE}//UploadReviewMedia/media/review-upload`, file);
+
+  // new: product with variations (price, colours, sizes, stock) for the landing page
+  async getProduct(productId) {
+    return unwrap(await api.get(`/Product/GetbyProductid/${encodeURIComponent(productId)}`));
   },
+
+  uploadReviewMedia(file) {
+    return upload(`${BASE}/UploadReviewMedia/media/review-upload`, file)
+      .then(absoluteReviewMediaUrl);
+  },
+
   async addReview(slug, payload) {
-    return unwrap(await api.post(`${BASE}/public/${encodeURIComponent(slug)}/reviews`, payload));
+    return unwrap(
+      await api.post(`${BASE}/AddReview/public/${encodeURIComponent(slug)}/reviews`, payload)
+    );
   },
 };
 

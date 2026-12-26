@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { FaHeart, FaStar, FaShoppingCart, FaBolt, FaEye, FaChevronLeft, FaChevronRight } from "react-icons/fa";
 import cartService from "../../../services/cartService";
+import { productUrl } from "../../../services/productUrl";
 import { showError, showSuccess } from "../../../shared/utils/alert";
 import QuoteRequestModal from "./QuoteRequestModal";
 
@@ -9,11 +10,13 @@ const ProductCard = ({ product }) => {
   const [wished, setWished] = useState(false);
   const [quoteOpen, setQuoteOpen] = useState(false);
   const [imageIndex, setImageIndex] = useState(0);
+  const [failedImage, setFailedImage] = useState("");
   const location = useLocation();
   const navigate = useNavigate();
   const productId = product.id ?? product.Id ?? product.productId ?? product.ProductId;
   const title = product.title || product.productName || product.Title || product.ProductsName || product.ProductName || "Product";
   const category = product.category || product.Category || "General";
+  const stock = product.stock ?? product.Stock;
   const image = product.image || product.imageurl || product.Imageurl || product.imageUrl || product.ImageUrl;
   const images = [...new Set([
     ...(Array.isArray(product.imageUrls) ? product.imageUrls : []),
@@ -23,6 +26,9 @@ const ProductCard = ({ product }) => {
     image,
   ].map((item) => typeof item === "string" ? item : item?.imageUrl ?? item?.ImageUrl ?? item?.ImagesPath ?? item?.imagesPath ?? item?.url ?? item?.Url).filter(Boolean))];
   const activeImage = images.length ? images[imageIndex % images.length] : "";
+  const imageFailed = failedImage === activeImage;
+  const ratingAverage = Number(product.ratingAverage ?? product.RatingAverage ?? product.rating?.rate) || 0;
+  const ratingCount = Number(product.ratingCount ?? product.RatingCount ?? product.rating?.count) || 0;
 
   const addToCart = async (e, buyNow = false) => {
     e.preventDefault();
@@ -62,7 +68,9 @@ const ProductCard = ({ product }) => {
         >
           <FaHeart />
         </button>
-        {activeImage && <img src={activeImage} alt={title} />}
+        {activeImage && !imageFailed
+          ? <img src={activeImage} alt={title} onError={() => setFailedImage(activeImage)} />
+          : <div className="product-image-placeholder" role="img" aria-label={`${title} image unavailable`}>Image unavailable</div>}
         {images.length > 1 && (
           <>
             <button
@@ -105,9 +113,14 @@ const ProductCard = ({ product }) => {
           </div>
           <div className="rating">
             <FaStar />
-            <span>{product.rating?.rate || "4.5"}</span>
+            <span>{ratingCount > 0 ? ratingAverage.toFixed(1) : "No ratings"}</span>
           </div>
         </div>
+        {stock !== null && stock !== undefined && (
+          <div style={{ color: Number(stock) > 0 ? "var(--success, #08756d)" : "#b42318", fontSize: 13, marginTop: 8 }}>
+            {Number(stock) > 0 ? `${stock} in stock` : "Out of stock"}
+          </div>
+        )}
         <div className="product-actions">
           <button className="cart-btn" onClick={(event) => addToCart(event)}>
             <FaShoppingCart style={{ marginRight: 6 }} />Add to Cart
@@ -118,7 +131,7 @@ const ProductCard = ({ product }) => {
           <button className="quote-btn" onClick={() => setQuoteOpen(true)}>
             Get Quote
           </button>
-          <Link to={`/product/${productId}`} className="view-btn">
+          <Link to={productUrl(product)} className="view-btn">
             <FaEye style={{ marginRight: 6 }} />Details
           </Link>
         </div>

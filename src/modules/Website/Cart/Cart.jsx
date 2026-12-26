@@ -25,15 +25,22 @@ const Cart = () => {
           setCart(items.map((item) => {
             const product = productsById.get(String(item.productId ?? item.id));
             if (!product) return item;
-            const catalogImages = product.imageUrls ?? product.images ?? [];
-            const images = catalogImages.length ? catalogImages : item.images ?? [];
+            const variant = item.variantId == null
+              ? null
+              : (product.variants ?? []).find((row) => String(row.id) === String(item.variantId));
+            const variantImages = variant?.imageUrls ?? variant?.images ?? [];
+            const catalogImages = variantImages.length ? variantImages : product.imageUrls ?? product.images ?? [];
+            const images = item.variantId != null && item.images?.length
+              ? item.images
+              : catalogImages.length ? catalogImages : item.images ?? [];
             return {
               ...item,
               title: item.title || product.productName,
+              variantLabel: item.variantLabel || (variant
+                ? [variant.colour, variant.size, variant.style, variant.itemCount && `Pack of ${variant.itemCount}`].filter(Boolean).join(" · ")
+                : ""),
               category: item.category || product.category,
-              image: catalogImages.includes(item.image)
-                ? item.image
-                : product.image || item.image || images[0] || "",
+              image: images.includes(item.image) ? item.image : images[0] || product.image || item.image || "",
               images,
             };
           }));
@@ -188,6 +195,11 @@ const Cart = () => {
                   <div style={{ fontSize: 15, fontWeight: 500, marginBottom: 8, lineHeight: 1.4 }}>
                     {item.title?.slice(0, 60)}{item.title?.length > 60 ? "…" : ""}
                   </div>
+                  {item.variantLabel && (
+                    <div style={{ fontSize: 12, color: "var(--text2)", marginBottom: 8 }}>
+                      {item.variantLabel}
+                    </div>
+                  )}
                   <div style={{ fontFamily: "'Playfair Display', serif", fontSize: 20, fontWeight: 700, color: "var(--accent)" }}>
                     ₹{(Number(item.price || 0) * Math.max(1, Number(item.quantity) || 1)).toFixed(2)}
                   </div>

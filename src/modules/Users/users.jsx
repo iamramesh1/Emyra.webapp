@@ -29,6 +29,7 @@ const rolePermissionGroups = [
   { name: "Categories", actions: ["View", "Create", "Edit", "Delete"] },
   { name: "Orders", actions: ["View", "Create", "Edit", "Delete"] },
   { name: "LandingPages", actions: ["View", "Create", "Edit", "Delete"] },
+  { name: "HomepageCampaigns", actions: ["View", "Create", "Edit", "Delete"] },
   { name: "B2BEnquiries", actions: ["View", "Create", "Edit", "Delete"] },
   { name: "AmazonPush", actions: ["View", "Create", "Edit", "Delete"] },
 ];

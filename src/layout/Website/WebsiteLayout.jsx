@@ -16,13 +16,15 @@
 // };
 
 // export default WebsiteLayout;
-import React from "react";
-import { Outlet } from "react-router-dom";
+import { Outlet, useLocation } from "react-router-dom";
 
 import WebsiteHeader from "./WebsiteHeader";
 import WebsiteFooter from "./WebsiteFooter";
 
 const WebsiteLayout = () => {
+  const { pathname } = useLocation();
+  const isLandingPage = pathname.startsWith("/p/");
+
   return (
     <div className="website-wrapper">
 
@@ -32,7 +34,7 @@ const WebsiteLayout = () => {
         <Outlet />
       </main>
 
-      <WebsiteFooter />
+      {!isLandingPage && <WebsiteFooter />}
 
     </div>
   );

@@ -9,6 +9,7 @@
 // =====================================================================
 
 import { digitalApi as api } from "./apiInstances";
+import { resolveProductImageUrl } from "./productService";
 
 const getToken = () => localStorage.getItem("accessToken");
 const isLoggedIn = () => !!getToken();
@@ -52,9 +53,14 @@ const imageList = (value) => {
 
 const mapApiItem = (row) => {
   const product = row.Product ?? row.product ?? row.ProductDetails ?? row.productDetails ?? {};
+  const variant = row.Variant ?? row.variant ?? row.ProductVariant ?? row.productVariant ?? {};
   const cartItemId = row.CartItemId ?? row.cartItemId ?? row.CartId ?? row.cartId ?? row.Id ?? row.id;
   const productId = row.ProductId ?? row.productId ?? product.ProductId ?? product.productId ?? product.Id ?? product.id;
+  const variantId = row.VariantId ?? row.variantId ?? row.ProductVariantId ?? row.productVariantId ??
+    variant.VariantId ?? variant.variantId ?? variant.Id ?? variant.id;
   const imageRows = imageList(
+    row.VariantImageUrls ?? row.variantImageUrls ?? row.VariantImages ?? row.variantImages ??
+    variant.ImageUrls ?? variant.imageUrls ?? variant.Images ?? variant.images ??
     row.Images ?? row.images ?? row.ImageUrls ?? row.imageUrls ??
     row.ProductImages ?? row.productImages ??
     product.Images ?? product.images ?? product.ImageUrls ?? product.imageUrls ??
@@ -64,21 +70,36 @@ const mapApiItem = (row) => {
     .map((image) => typeof image === "string"
       ? image
       : image?.ImagesPath ?? image?.imagesPath ?? image?.ImageUrl ?? image?.imageUrl ?? image?.Url ?? image?.url)
+    .map(resolveProductImageUrl)
     .filter((image) => typeof image === "string" && image.trim());
-  const image = row.Image ?? row.image ?? row.ImageUrl ?? row.imageUrl ?? row.imageurl ??
-    product.Imageurl ?? product.ImageUrl ?? product.imageUrl ?? product.image ?? images[0] ?? "";
-  if (image && !images.includes(image)) images.unshift(image);
+  const image = variant.Imageurl ?? variant.ImageUrl ?? variant.imageUrl ??
+    images[0] ?? row.Image ?? row.image ?? row.ImageUrl ?? row.imageUrl ?? row.imageurl ??
+    product.Imageurl ?? product.ImageUrl ?? product.imageUrl ?? product.image ?? "";
+  const resolvedImage = resolveProductImageUrl(image);
+  if (resolvedImage && !images.includes(resolvedImage)) images.unshift(resolvedImage);
+  const variantLabel = row.VariantLabel ?? row.variantLabel ?? variant.VariantName ?? variant.variantName ??
+    [row.Colour ?? row.colour ?? row.Color ?? row.color ?? variant.Colour ?? variant.colour ?? variant.Color ?? variant.color,
+      row.Size ?? row.size ?? variant.Size ?? variant.size,
+      row.Style ?? row.style ?? variant.Style ?? variant.style,
+      (row.ItemCount ?? row.itemCount ?? variant.ItemCount ?? variant.itemCount)
+        ? `Pack of ${row.ItemCount ?? row.itemCount ?? variant.ItemCount ?? variant.itemCount}`
+        : ""]
+      .filter(Boolean)
+      .join(" · ");
 
   return {
-    id: cartItemId ?? productId,
+    id: cartItemId ?? (variantId != null ? `${productId}:${variantId}` : productId),
     cartItemId,
     productId,
+    variantId,
+    variantLabel,
     title: row.Title ?? row.title ?? row.ProductName ?? row.productName ??
       product.Title ?? product.title ?? product.ProductName ?? product.productName ?? "Product",
     category: row.Category ?? row.category ?? product.Category ?? product.category ?? "",
-    image,
+    image: resolvedImage,
     images,
     price: Number(row.Price ?? row.price ?? product.Price ?? product.price ?? 0),
+    codCharge: row.CODCharge ?? row.codCharge ?? product.CODCharge ?? product.codCharge,
     quantity: Number(row.Quantity ?? row.quantity ?? 1),
   };
 };
@@ -135,15 +156,22 @@ const cartService = {
 
     if (!isLoggedIn()) {
       const cart = localCart.get();
-      const existing = cart.find((item) => String(item.id) === String(productId));
+      const variantId = product.variantId ?? product.VariantId ?? product.productVariantId ?? product.ProductVariantId;
+      const existing = cart.find((item) =>
+        String(item.productId ?? item.id) === String(productId) &&
+        String(item.variantId ?? "") === String(variantId ?? "")
+      );
       if (existing) {
         existing.quantity += quantity;
       } else {
         cart.push({
-          id: productId,
+          id: variantId != null ? `${productId}:${variantId}` : productId,
           productId,
+          variantId,
+          variantLabel: product.variantLabel ?? product.VariantLabel ?? "",
           title,
           price,
+          codCharge: Number(product.codCharge ?? product.CODCharge ?? 0),
           image: product.imageurl ?? product.image ?? "",
           category: product.category ?? "",
           quantity,
@@ -157,6 +185,9 @@ const cartService = {
     try {
       const res = await api.post("/cart/Create", {
         ProductId: productId,
+        ...(product.variantId ?? product.VariantId ?? product.productVariantId ?? product.ProductVariantId
+          ? { VariantId: product.variantId ?? product.VariantId ?? product.productVariantId ?? product.ProductVariantId }
+          : {}),
         Quantity: quantity,
         Price: price,
       });
