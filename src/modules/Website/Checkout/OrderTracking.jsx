@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback } from "react";
 import { useParams, Link } from "react-router-dom";
 import {
   FaArrowLeft, FaClock, FaCheckCircle, FaTruck, FaBoxOpen,
-  FaTimesCircle, FaBan, FaSyncAlt, FaMapMarkerAlt,
+  FaTimesCircle, FaBan, FaSyncAlt, FaMapMarkerAlt, FaDownload,
 } from "react-icons/fa";
 import orderService from "../../../services/orderService";
 import shipmentService from "../../../services/shipmentService";
@@ -47,6 +47,9 @@ const OrderTracking = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError]   = useState("");
   const [refreshing, setRefreshing] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
+  const [downloadingInvoice, setDownloadingInvoice] = useState(false);
+  const [invoiceError, setInvoiceError] = useState("");
 
   const load = useCallback(async () => {
     try {
@@ -134,6 +137,60 @@ const OrderTracking = () => {
 
   const isBad = TERMINAL_BAD.includes(normalizedStatus);
   const currentStepIndex = STEPS.findIndex((s) => s.key === normalizedStatus);
+  const canCancel = !["cancelled", "delivered", "returned", "rejected", "shipped", "outfordelivery"].includes(normalizedStatus);
+  const canDownloadInvoice = ["confirmed", "approved", "processing", "shipped", "dispatched", "outfordelivery", "delivered"].includes(normalizeStatus(orderStatus));
+
+  const downloadInvoice = async () => {
+    setDownloadingInvoice(true);
+    setInvoiceError("");
+    try {
+      const blob = await orderService.downloadInvoice(orderId);
+      const file = blob instanceof Blob ? blob : new Blob([blob], { type: "text/html;charset=utf-8" });
+      if (file.type && file.type.includes("application/json")) {
+        const payload = JSON.parse(await file.text());
+        throw new Error(payload.message || payload.Message || "Couldn't download the invoice.");
+      }
+      const url = window.URL.createObjectURL(file);
+      const link = document.createElement("a");
+      const filename = String(order.orderNumber ?? order.OrderNumber ?? orderId).replace(/[^\w.-]/g, "_");
+      link.href = url;
+      link.download = `Invoice-${filename}.html`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => window.URL.revokeObjectURL(url), 1000);
+    } catch (err) {
+      const data = err.response?.data;
+      let message = err.message;
+      if (data instanceof Blob) {
+        try {
+          const payload = JSON.parse(await data.text());
+          message = payload.message || payload.Message || message;
+        } catch {
+          message = "Couldn't download the invoice.";
+        }
+      } else if (data?.message) {
+        message = data.message;
+      }
+      setInvoiceError(message || "Couldn't download the invoice.");
+    } finally {
+      setDownloadingInvoice(false);
+    }
+  };
+
+  const cancelOrder = async () => {
+    const reason = window.prompt("Please tell us why you want to cancel this order.", "Changed my mind");
+    if (reason === null) return;
+    setCancelling(true);
+    try {
+      await orderService.cancelOrder(orderId, reason);
+      await load();
+    } catch (err) {
+      setError(err.response?.data?.message || err.message || "Unable to cancel this order.");
+    } finally {
+      setCancelling(false);
+    }
+  };
 
   return (
     <div style={{ padding: "40px 64px", maxWidth: 900, margin: "0 auto" }}>
@@ -146,7 +203,7 @@ const OrderTracking = () => {
 
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 32 }}>
         <div>
-          <h1 style={{ fontFamily: "'Playfair Display', serif", fontSize: 32, marginBottom: 6 }}>
+          <h1 style={{ fontFamily: "'Inter', serif", fontSize: 32, marginBottom: 6 }}>
             Order #{orderId}
           </h1>
           <div style={{ color: "var(--text2)", fontSize: 14 }}>
@@ -156,6 +213,34 @@ const OrderTracking = () => {
             Payment: {order.paymentStatus ?? order.PaymentStatus ?? "Pending"}
           </div>
         </div>
+        <div style={{ display: "flex", gap: 10 }}>
+        {canDownloadInvoice && (
+          <button
+            type="button"
+            onClick={downloadInvoice}
+            disabled={downloadingInvoice}
+            style={{
+              display: "flex", alignItems: "center", gap: 8, padding: "10px 16px",
+              background: "var(--accent)", border: "none", borderRadius: 8,
+              color: "#fff", fontSize: 13, fontWeight: 600, cursor: downloadingInvoice ? "not-allowed" : "pointer",
+            }}
+          >
+            <FaDownload size={13} /> {downloadingInvoice ? "Downloading…" : "Download invoice"}
+          </button>
+        )}
+        {canCancel && (
+          <button
+            type="button"
+            onClick={cancelOrder}
+            disabled={cancelling}
+            style={{
+              padding: "10px 16px", background: "#fff", border: "1px solid #dc2626", borderRadius: 8,
+              color: "#dc2626", fontSize: 13, fontWeight: 600, cursor: cancelling ? "not-allowed" : "pointer",
+            }}
+          >
+            {cancelling ? "Cancelling…" : "Cancel order"}
+          </button>
+        )}
         <button
           onClick={refreshOrder}
           disabled={refreshing}
@@ -167,7 +252,9 @@ const OrderTracking = () => {
         >
           <FaSyncAlt className={refreshing ? "spin" : ""} size={13} /> Refresh Status
         </button>
+        </div>
       </div>
+      {invoiceError && <p role="alert" style={{ color: "#dc2626", marginTop: -16, marginBottom: 24 }}>{invoiceError}</p>}
 
       {/* ── Status ── */}
       {isBad ? (
@@ -236,7 +323,7 @@ const OrderTracking = () => {
 
           {tracking.length > 0 && (
             <div style={{ marginTop: 24, paddingTop: 20, borderTop: "1px solid var(--border)" }}>
-              <h3 style={{ fontFamily: "'Playfair Display', serif", fontSize: 18, marginBottom: 14 }}>Tracking Updates</h3>
+              <h3 style={{ fontFamily: "'Inter', serif", fontSize: 18, marginBottom: 14 }}>Tracking Updates</h3>
               <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
                 {[...tracking].reverse().map((event, index) => (
                   <div key={event.trackingId ?? event.TrackingId ?? `${event.status ?? event.Status}-${index}`} style={{ display: "flex", gap: 10, fontSize: 13 }}>
@@ -265,7 +352,7 @@ const OrderTracking = () => {
 
       {/* ── Items ── */}
       <div style={{ background: "var(--surface)", border: "1px solid var(--border)", borderRadius: "var(--radius)", padding: 24, marginBottom: 20 }}>
-        <h3 style={{ fontFamily: "'Playfair Display', serif", fontSize: 18, marginBottom: 16 }}>Delivery tracking</h3>
+        <h3 style={{ fontFamily: "'Inter', serif", fontSize: 18, marginBottom: 16 }}>Delivery tracking</h3>
         {shipment ? (
           <>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 14, fontSize: 14 }}>
@@ -295,7 +382,7 @@ const OrderTracking = () => {
 
       {items.length > 0 && (
         <div style={{ background: "var(--surface)", border: "1px solid var(--border)", borderRadius: "var(--radius)", padding: 24 }}>
-          <h3 style={{ fontFamily: "'Playfair Display', serif", fontSize: 18, marginBottom: 16 }}>Items</h3>
+          <h3 style={{ fontFamily: "'Inter', serif", fontSize: 18, marginBottom: 16 }}>Items</h3>
           <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
             {items.map((item, idx) => (
               <div key={idx} style={{ display: "flex", justifyContent: "space-between", fontSize: 14, color: "var(--text2)" }}>
@@ -309,7 +396,7 @@ const OrderTracking = () => {
 
       {address && (
         <div style={{ background: "var(--surface)", border: "1px solid var(--border)", borderRadius: "var(--radius)", padding: 24, marginTop: 20 }}>
-          <h3 style={{ fontFamily: "'Playfair Display', serif", fontSize: 18, marginBottom: 12 }}>Delivering To</h3>
+          <h3 style={{ fontFamily: "'Inter', serif", fontSize: 18, marginBottom: 12 }}>Delivering To</h3>
           <div style={{ fontSize: 14, color: "var(--text2)", lineHeight: 1.6 }}>
             {address.fullName ?? address.FullName} · {address.phone ?? address.Phone}<br />
             {address.line1 ?? address.Line1}{(address.line2 ?? address.Line2) ? `, ${address.line2 ?? address.Line2}` : ""}, {address.city ?? address.City}, {address.state ?? address.State} - {address.pincode ?? address.Pincode}

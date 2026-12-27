@@ -52,6 +52,11 @@ const env = {
 
     "https://localhost:7254/api",
 
+  MEDIA_BASE_URL:
+    import.meta.env.VITE_MEDIA_BASE_URL ||
+
+    "https://cbinitin-002-site3.gtempurl.com",
+
   RAZORPAY_KEY_ID:
     import.meta.env.VITE_RAZORPAY_KEY_ID || "",
 };

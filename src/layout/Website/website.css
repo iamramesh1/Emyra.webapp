@@ -29,7 +29,7 @@
   min-height: 100vh; 
   background: var(--bg); 
   color: var(--text);
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  font-family: Inter, "Segoe UI", sans-serif;
 }
 
 /* ==========================================================================
@@ -61,7 +61,7 @@
 }
 
 .logo {
-  font-family: 'Playfair Display', Georgia, serif;
+  font-family: Inter, "Segoe UI", sans-serif;
   font-size: 28px;
   font-weight: 900;
   color: var(--accent);
@@ -320,7 +320,7 @@
 
 .catalog-heading {
   margin: 0 0 24px;
-  font-family: "Playfair Display", Georgia, serif;
+  font-family: Inter, "Segoe UI", sans-serif;
   font-size: 32px;
 }
 
@@ -554,7 +554,7 @@
   justify-content: space-between; 
 }
 .price { 
-  font-family: 'Playfair Display', Georgia, serif; 
+  font-family: Inter, "Segoe UI", sans-serif; 
   font-size: 20px; 
   font-weight: 700; 
   color: var(--text); 
@@ -677,7 +677,7 @@
 }
 .footer-brand-lockup strong {
   display: block;
-  font-family: "Playfair Display", Georgia, serif;
+  font-family: Inter, "Segoe UI", sans-serif;
   font-size: 24px;
   letter-spacing: .04em;
 }
@@ -708,7 +708,7 @@
   transition: color .2s ease;
 }
 .footer-contact-item:hover { color: #f0c77e; }
-.footer-contact-item > span:last-child { min-width: 0; overflow-wrap: anywhere; }
+.footer-contact-item > span:last-child { min-width: 0; overflow-wrap: break-word; }
 .footer-contact-item small {
   display: block;
   margin-bottom: 2px;
@@ -808,7 +808,7 @@
   .header-contact-bar span,
   .header-contact-bar a {
     flex-basis: calc(50% - 8px);
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
   }
 
   .header-contact-bar span:first-child {

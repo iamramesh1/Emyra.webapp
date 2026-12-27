@@ -40,6 +40,14 @@ const authService = {
     return normalizeLogin(await userApi.post(API_ENDPOINTS.AUTH.LOGIN, data));
   },
 
+  async requestLoginOtp(data) {
+    return unwrapResponse(await userApi.post(API_ENDPOINTS.AUTH.LOGIN_REQUEST_OTP, data));
+  },
+
+  async verifyLoginOtp(data) {
+    return normalizeLogin(await userApi.post(API_ENDPOINTS.AUTH.LOGIN_VERIFY_OTP, data));
+  },
+
   async requestRegistrationOtp(data) {
     return unwrapResponse(await userApi.post(API_ENDPOINTS.AUTH.SIGNUP_REQUEST_OTP, data));
   },

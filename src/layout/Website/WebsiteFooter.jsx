@@ -157,6 +157,7 @@ const WebsiteFooter = () => {
               <FooterLink to="/#wholesale" icon={FaArrowRight}>Wholesale enquiry</FooterLink>
               <FooterLink to="/products" icon={FaBoxOpen}>Product range</FooterLink>
               <FooterLink to="/terms-and-conditions" icon={FaShieldAlt}>Terms &amp; conditions</FooterLink>
+              <FooterLink to="/faqs" icon={FaShieldAlt}>FAQs</FooterLink>
               <FooterLink to="/privacy-policy" icon={FaShieldAlt}>Privacy policy</FooterLink>
             </ul>
           </div>
@@ -164,7 +165,7 @@ const WebsiteFooter = () => {
 
         <div className="footer-bottom">
           <p>© {new Date().getFullYear()} {storeDetails.brand}. All rights reserved.</p>
-          <p>Thoughtful appliance care <span aria-hidden="true">·</span> Stroid tech</p>
+          <p>Developed by Ekoracart</p>
         </div>
       </div>
     </footer>

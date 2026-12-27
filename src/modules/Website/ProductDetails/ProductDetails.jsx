@@ -31,6 +31,8 @@ import {
 import useVariantSelection from "../../../services/useVariantSelection";
 import QuoteRequestModal from "../Product/QuoteRequestModal";
 import ProductReviews from "./ProductReviews";
+import MobileOtpLogin from "../../Auth/MobileOtpLogin";
+import { isLoggedIn } from "../../../config/otp";
 import { showError, showSuccess } from "../../../shared/utils/alert";
 import { categoryUrl, productIdFromSlug, productUrl } from "../../../services/productUrl";
 import "./ProductDetails.css";
@@ -78,6 +80,8 @@ const ProductDetails = () => {
   const [zoomOpen, setZoomOpen] = useState(false);
   const [zoomLevel, setZoomLevel] = useState(1);
   const [reviewSummary, setReviewSummary] = useState({ productId: "", ratingAverage: 0, ratingCount: 0 });
+  const [otpOpen, setOtpOpen] = useState(false);
+  const [pendingBuyNow, setPendingBuyNow] = useState(false);
   const requestKey = `${id}:${reloadKey}`;
 
   useEffect(() => {
@@ -193,8 +197,9 @@ const ProductDetails = () => {
       showError("Variation unavailable", "The product details API must return an ID for each variation.");
       return;
     }
-    if (!localStorage.getItem("accessToken")) {
-      navigate(`/login?redirect=${encodeURIComponent(productUrl(product))}`);
+    if (!isLoggedIn()) {
+      setPendingBuyNow(buyNow);
+      setOtpOpen(true);
       return;
     }
 
@@ -561,6 +566,15 @@ const ProductDetails = () => {
       )}
 
       {quoteOpen && <QuoteRequestModal product={quoteProduct} onClose={() => setQuoteProductId("")} />}
+      <MobileOtpLogin
+        open={otpOpen}
+        title="Login to buy this product"
+        onClose={() => setOtpOpen(false)}
+        onSuccess={() => {
+          setOtpOpen(false);
+          handleCartAction(pendingBuyNow);
+        }}
+      />
     </main>
   );
 };

@@ -3,6 +3,65 @@ import publicApiClient from "./publicapiClient";
 import { getProductStock } from "./productStock";
 
 let productsRequest;
+let catalogueRowsRequest;
+
+function catalogSellingPrice(product) {
+  const price = Number(product?.price) || 0;
+  if (price > 0) return price;
+  const variantPrices = (product?.variants ?? [])
+    .map((variant) => Number(variant.price ?? variant.Price) || 0)
+    .filter((value) => value > 0);
+  return variantPrices.length ? Math.min(...variantPrices) : 0;
+}
+
+function catalogMrp(product, sellingPrice) {
+  const mrp = Number(product?.mrp) || 0;
+  if (mrp > sellingPrice) return mrp;
+  const variantMrps = (product?.variants ?? [])
+    .map((variant) => Number(variant.mrp ?? variant.MRP ?? variant.Mrp) || 0)
+    .filter((value) => value > sellingPrice);
+  return variantMrps.length ? Math.min(...variantMrps) : mrp;
+}
+
+async function fetchCatalogueRows() {
+  if (!catalogueRowsRequest) {
+    catalogueRowsRequest = publicApiClient.get("/product/GetAll")
+      .then(normalizeProductRows)
+      .catch((error) => {
+        catalogueRowsRequest = null;
+        throw error;
+      });
+  }
+  return catalogueRowsRequest;
+}
+
+async function hydrateCatalogueProduct(product) {
+  const needsImages = !product?.imageUrls?.length;
+  const needsPrice = !(Number(product?.price) > 0);
+  if (!needsImages && !needsPrice) return product;
+
+  try {
+    const detail = await productService.getProduct(getProductIdSafe(product));
+    const merged = {
+      ...product,
+      ...detail,
+      category: product.category || detail.category,
+    };
+    const price = catalogSellingPrice(merged);
+    return {
+      ...merged,
+      price,
+      mrp: catalogMrp(merged, price),
+    };
+  } catch (error) {
+    console.warn("Could not load catalogue details for product", product?.id, error);
+    return product;
+  }
+}
+
+function getProductIdSafe(product) {
+  return product?.id ?? product?.Id ?? product?.productId ?? product?.ProductId;
+}
 
 function getPayload(response) {
   let payload = response?.data ?? response;
@@ -18,6 +77,14 @@ function getPayload(response) {
   return payload;
 }
 
+function mediaOrigin() {
+  try {
+    return new URL(env.MEDIA_BASE_URL || env.DIGITAL_API_URL).origin;
+  } catch {
+    return new URL(env.DIGITAL_API_URL).origin;
+  }
+}
+
 function resolveImageUrl(value) {
   if (typeof value !== "string" || !value.trim()) return "";
   const rawPath = value.trim();
@@ -27,11 +94,13 @@ function resolveImageUrl(value) {
     : rawPath.replace(/\\/g, "/");
   try {
     const apiOrigin = new URL(env.DIGITAL_API_URL).origin;
-    const assetUrl = new URL(path, `${apiOrigin}/`);
-    const isUploadedProductMedia = /^\/uploads\/product-(?:images|videos)\//i.test(assetUrl.pathname);
-    if (isUploadedProductMedia) {
-      // Upload URLs in existing product records may point at the storefront host.
-      return new URL(`${assetUrl.pathname}${assetUrl.search}${assetUrl.hash}`, `${apiOrigin}/`).toString();
+    const assetOrigin = mediaOrigin();
+    const assetUrl = new URL(path, `${assetOrigin}/`);
+    const isUploadedMedia = /^\/uploads\/(?:product-(?:images|videos)|landing-pages)\//i.test(assetUrl.pathname);
+    if (isUploadedMedia) {
+      // Product files live on the media host. Storefront URLs such as emyra.in
+      // currently return the website HTML instead of the image.
+      return new URL(`${assetUrl.pathname}${assetUrl.search}${assetUrl.hash}`, `${assetOrigin}/`).toString();
     }
     const imageUrl = new URL(path, `${apiOrigin}/`);
     if (/\/(?:product)?images\/?$/i.test(imageUrl.pathname)) return "";
@@ -295,12 +364,12 @@ const productService = {
           ...(subcategories.length ? { subCategory: subcategories.join(",") } : {}),
         },
       });
-      return normalizeProductRows(response);
+      return Promise.all(normalizeProductRows(response).map(hydrateCatalogueProduct));
     }
 
     if (!productsRequest) {
-      productsRequest = publicApiClient.get("/product/GetAll")
-        .then(normalizeProductRows)
+      productsRequest = fetchCatalogueRows()
+        .then((rows) => Promise.all(rows.map(hydrateCatalogueProduct)))
         .catch((error) => {
           productsRequest = null;
           throw error;
@@ -323,7 +392,7 @@ const productService = {
     // image directory); the catalogue endpoint includes the product's images.
     let catalogueProduct;
     try {
-      catalogueProduct = (await this.getProducts()).find(
+      catalogueProduct = (await fetchCatalogueRows()).find(
         (item) => String(item.id) === String(product.id ?? id)
       );
     } catch (error) {

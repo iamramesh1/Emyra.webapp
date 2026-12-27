@@ -1,4 +1,4 @@
-import { FaHome, FaUsers, FaBox, FaRobot, FaCog, FaAmazon, FaShoppingBag, FaFileInvoiceDollar, FaTags, FaRegNewspaper } from "react-icons/fa";
+import { FaHome, FaUsers, FaBox, FaRobot, FaCog, FaAmazon, FaShoppingBag, FaFileInvoiceDollar, FaTags, FaRegNewspaper, FaQuestionCircle } from "react-icons/fa";
 import { Link, useLocation } from "react-router-dom";
 import { useSelector } from "react-redux";
 
@@ -14,6 +14,7 @@ function Sidebar() {
     { name: "Products & Approvals", path: "/ProductManagement", icon: <FaBox /> },
     { name: "Categories", path: "/CategoryManagement", icon: <FaTags /> },
     { name: "Orders & Payments", path: "/Ordermanage", icon: <FaShoppingBag /> },
+    { name: "FAQ & Privacy", path: "/FaqPolicy", icon: <FaQuestionCircle /> },
     { name: "B2B Enquiries", path: "/admin/b2b/enquiries", icon: <FaFileInvoiceDollar /> },
     { name: "Amazon Push", path: "/amazon-push", icon: <FaAmazon /> },
     { name: "AI Agent", path: "/agent", icon: <FaRobot /> },

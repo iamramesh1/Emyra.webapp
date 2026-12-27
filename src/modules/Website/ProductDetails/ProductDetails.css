@@ -175,7 +175,7 @@
   font-size: clamp(24px, 2.25vw, 32px);
   font-weight: 650;
   line-height: 1.25;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 .pdp-rating {
@@ -303,10 +303,10 @@
   border-top: 1px solid var(--border);
 }
 
-.pdp-seller-details p { display: grid; grid-template-columns: 70px minmax(0, 1fr); gap: 7px; margin: 0; color: var(--text); font-size: 11px; overflow-wrap: anywhere; }
+.pdp-seller-details p { display: grid; grid-template-columns: 70px minmax(0, 1fr); gap: 7px; margin: 0; color: var(--text); font-size: 11px; overflow-wrap: break-word; }
 .pdp-seller-details p span { color: var(--text2); }
 .pdp-seller-details code,
-.pdp-spec code { overflow-wrap: anywhere; font: inherit; }
+.pdp-spec code { overflow-wrap: break-word; font: inherit; }
 
 .pdp-quote-link {
   padding: 3px 0;
@@ -354,7 +354,7 @@
 
 .pdp-spec:nth-child(odd) { background: color-mix(in srgb, var(--surface) 92%, var(--accent) 8%); }
 .pdp-spec dt { color: var(--text2); }
-.pdp-spec dd { margin: 0; color: var(--text); font-weight: 600; overflow-wrap: anywhere; }
+.pdp-spec dd { margin: 0; color: var(--text); font-weight: 600; overflow-wrap: break-word; }
 
 .pdp-tags { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 16px; }
 .pdp-tags span { padding: 5px 9px; border: 1px solid var(--border); border-radius: 20px; color: var(--text2); font-size: 10px; }

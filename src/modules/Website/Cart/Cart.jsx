@@ -4,12 +4,15 @@ import { FaTrash, FaArrowLeft, FaShoppingBag } from "react-icons/fa";
 import cartService from "../../../services/cartService";
 import productService from "../../../services/productService";
 import { showError } from "../../../shared/utils/alert";
+import MobileOtpLogin from "../../Auth/MobileOtpLogin";
+import { isLoggedIn } from "../../../config/otp";
 import "./cart.css";
 
 const Cart = () => {
   const [cart, setCart] = useState([]);
   const [loading, setLoading] = useState(true);
   const [updatingIds, setUpdatingIds] = useState([]);
+  const [otpOpen, setOtpOpen] = useState(false);
   const navigate = useNavigate();
 
   const loadCart = async () => {
@@ -99,15 +102,15 @@ const Cart = () => {
   };
 
   const goToCheckout = () => {
-    if (!localStorage.getItem("accessToken")) {
-      navigate("/login?redirect=/checkout");
+    if (!isLoggedIn()) {
+      setOtpOpen(true);
       return;
     }
     navigate("/checkout");
   };
 
   const subtotal = cart.reduce((s, i) => s + Number(i.price || 0) * Math.max(1, Number(i.quantity) || 1), 0);
-  const discount = subtotal * 0.1;
+  const discount = 0;
   const total = subtotal - discount;
 
   if (loading) {
@@ -127,7 +130,7 @@ const Cart = () => {
         <FaArrowLeft /> Continue Shopping
       </Link>
 
-      <h1 style={{ fontFamily: "'Playfair Display', serif", fontSize: 36, marginBottom: 32 }}>
+      <h1 style={{ fontFamily: "'Inter', serif", fontSize: 36, marginBottom: 32 }}>
         Your Cart
       </h1>
 
@@ -200,7 +203,7 @@ const Cart = () => {
                       {item.variantLabel}
                     </div>
                   )}
-                  <div style={{ fontFamily: "'Playfair Display', serif", fontSize: 20, fontWeight: 700, color: "var(--accent)" }}>
+                  <div style={{ fontFamily: "'Inter', serif", fontSize: 20, fontWeight: 700, color: "var(--accent)" }}>
                     ₹{(Number(item.price || 0) * Math.max(1, Number(item.quantity) || 1)).toFixed(2)}
                   </div>
                 </div>
@@ -231,24 +234,26 @@ const Cart = () => {
 
           {/* ── Order summary ── */}
           <div className="cart-summary">
-            <h3 style={{ fontFamily: "'Playfair Display', serif", fontSize: 22, marginBottom: 24 }}>Order Summary</h3>
+            <h3 style={{ fontFamily: "'Inter', serif", fontSize: 22, marginBottom: 24 }}>Order Summary</h3>
 
             <div style={{ display: "flex", flexDirection: "column", gap: 14, marginBottom: 24, borderBottom: "1px solid var(--border)", paddingBottom: 24 }}>
               <div style={{ display: "flex", justifyContent: "space-between", fontSize: 14, color: "var(--text2)" }}>
                 <span>Subtotal ({cart.length} items)</span>
                 <span>₹{subtotal.toFixed(2)}</span>
               </div>
-              <div style={{ display: "flex", justifyContent: "space-between", fontSize: 14, color: "var(--success)" }}>
-                <span>Discount</span>
-                <span>-₹{discount.toFixed(2)}</span>
-              </div>
+              {discount > 0 && (
+                <div style={{ display: "flex", justifyContent: "space-between", fontSize: 14, color: "var(--success)" }}>
+                  <span>Discount</span>
+                  <span>-₹{discount.toFixed(2)}</span>
+                </div>
+              )}
               <div style={{ display: "flex", justifyContent: "space-between", fontSize: 14, color: "var(--text2)" }}>
                 <span>Shipping</span>
                 <span style={{ color: "var(--success)" }}>FREE</span>
               </div>
             </div>
 
-            <div style={{ display: "flex", justifyContent: "space-between", fontFamily: "'Playfair Display', serif", fontSize: 22, fontWeight: 700, marginBottom: 24 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", fontFamily: "'Inter', serif", fontSize: 22, fontWeight: 700, marginBottom: 24 }}>
               <span>Total</span>
               <span style={{ color: "var(--accent)" }}>₹{total.toFixed(2)}</span>
             </div>
@@ -273,6 +278,15 @@ const Cart = () => {
           </div>
         </div>
       )}
+      <MobileOtpLogin
+        open={otpOpen}
+        title="Login to checkout"
+        onClose={() => setOtpOpen(false)}
+        onSuccess={() => {
+          setOtpOpen(false);
+          navigate("/checkout");
+        }}
+      />
     </div>
   );
 };

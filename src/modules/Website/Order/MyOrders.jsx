@@ -54,7 +54,7 @@ const MyOrders = () => {
 
   return (
     <div style={{ padding: "40px 64px", maxWidth: 900, margin: "0 auto" }}>
-      <h1 style={{ fontFamily: "'Playfair Display', serif", fontSize: 32, marginBottom: 28 }}>My Orders</h1>
+      <h1 style={{ fontFamily: "'Inter', serif", fontSize: 32, marginBottom: 28 }}>My Orders</h1>
 
       {orders.length === 0 ? (
         <div style={{ textAlign: "center", padding: "60px 0" }}>

@@ -593,6 +593,10 @@ const WebsiteHeader = () => {
           Terms &amp; Conditions
         </Link>
 
+        <Link to="/faqs">
+          FAQs
+        </Link>
+
         <Link to="/privacy-policy">
           Privacy Policy
         </Link>

@@ -22,6 +22,7 @@ import Cart from "../modules/Website/Cart/Cart";
 import Checkout from "../modules/Website/Checkout/Checkout";
 import Wishlist from "../modules/Website/Wishlist/Wishlist";
 import { PrivacyPolicy, TermsAndConditions } from "../modules/Website/PolicyPages";
+import FaqsPage from "../modules/Website/FaqsPage";
 
 // Routing guards
 import PrivateRoute from "./PrivateRoute";
@@ -96,7 +97,8 @@ const AppRouter = () => {
         <Route path="p/:slug" element={<LandingPageView />} />
         <Route path="terms-and-conditions" element={<TermsAndConditions />} />
         <Route path="privacy-policy" element={<PrivacyPolicy />} />
-        <Route path="faqs-and-policies" element={<Faqpolicy />} />
+        <Route path="faqs" element={<FaqsPage />} />
+        <Route path="faqs-and-policies" element={<FaqsPage />} />
       </Route>
 
       {/* =====================================================
@@ -129,7 +131,7 @@ const AppRouter = () => {
         {/* ===============================================
             ADMIN LAYOUT (sidebar + header)
         =============================================== */}
-        <Route element={<MainLayout />}>
+        <Route element={<RoleRoute roles={STAFF_ROLES}><MainLayout /></RoleRoute>}>
           <Route path="/dashboard" element={<RoleRoute roles={STAFF_ROLES}><Dashboard /></RoleRoute>} />
           <Route path="/users" element={<RoleRoute roles={ADMIN_ROLES}><Users /></RoleRoute>} />
           <Route path="/LandingPages" element={<RoleRoute roles={ADMIN_ROLES}><LandingPageAdmin /></RoleRoute>} />

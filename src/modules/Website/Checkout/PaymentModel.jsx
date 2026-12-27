@@ -56,8 +56,8 @@ const PaymentModel = ({ orderId, amount = 0, customer, onSuccess, onClose }) => 
         keyId,
         razorpayOrderId,
         amount,
-        name: "EMYRA Enterprises",
-        description: `Payment for Order #${orderId}`,
+        name: "EMYRA",
+        description: `Payment for order #${orderId} on emyra.in`,
         customer,
       });
       const verification = await paymentService.verifyRazorpayPayment({

@@ -1,5 +1,6 @@
 
 import { digitalApi as api } from "./apiInstances";
+import publicApiClient from "./publicapiClient";
 import env from "../config/env";
 
 const BASE = "/LandingPage";
@@ -55,7 +56,8 @@ const landingPageService = {
 
   // new: product with variations (price, colours, sizes, stock) for the landing page
   async getProduct(productId) {
-    return unwrap(await api.get(`/Product/GetbyProductid/${encodeURIComponent(productId)}`));
+    const response = await publicApiClient.get(`/product/GetbyProductid/${encodeURIComponent(productId)}`);
+    return unwrap(response.data);
   },
 
   uploadReviewMedia(file) {

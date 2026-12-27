@@ -14,7 +14,7 @@ const RoleRoute = ({
 
   return hasRole
     ? children
-    : <Navigate to="/dashboard" />;
+    : <Navigate to="/" replace />;
 };
 
 export default RoleRoute;

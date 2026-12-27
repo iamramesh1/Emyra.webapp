@@ -5,117 +5,22 @@ import { useDispatch } from "react-redux";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
   FaArrowRight,
-  FaBoxOpen,
-  FaChevronLeft,
-  FaChevronRight,
-  FaEnvelope,
+  FaEye,
+  FaEyeSlash,
   FaLock,
+  FaMobileAlt,
+  FaShieldAlt,
   FaSpinner,
-  FaTag,
+  FaTruck,
 } from "react-icons/fa";
 import { showError, showSuccess, showWarning } from "../../shared/utils/alert";
 import authService from "./authservice";
 import { loginSuccess } from "./authSlice";
 import cartService from "../../services/cartService";
-import productService, { resolveProductImageUrl } from "../../services/productService";
-import publicApiClient from "../../services/publicapiClient";
+import storeDetails from "../../config/storeDetails";
+import { BETA_OTP, isBetaOtp, isValidMobile, normalizeMobile } from "../../config/otp";
 
-const valueOf = (source, ...keys) => {
-  for (const key of keys) {
-    if (source?.[key] !== undefined && source[key] !== null) return source[key];
-  }
-  return undefined;
-};
-
-const isEnabled = (value) =>
-  value !== false &&
-  value !== 0 &&
-  !(typeof value === "string" && value.toLowerCase() === "false");
-
-function unwrapPublishedHomePage(response) {
-  let payload = response?.data ?? response;
-  for (let depth = 0; depth < 4; depth += 1) {
-    if (!payload || typeof payload !== "object" || Array.isArray(payload)) break;
-    if (valueOf(payload, "success", "Success") === false) {
-      throw new Error(valueOf(payload, "message", "Message") || "Published homepage content could not be loaded.");
-    }
-    const nested = valueOf(payload, "data", "Data");
-    if (nested === undefined || nested === payload) break;
-    payload = nested;
-  }
-  return valueOf(payload, "homePage", "HomePage") ?? payload;
-}
-
-function buildLoginSlides(homePage, products) {
-  const slides = [];
-  const seenImages = new Set();
-  const findProduct = (record) => {
-    const nested = valueOf(record, "product", "Product") ?? {};
-    const productId = valueOf(record, "productId", "ProductId") ??
-      valueOf(nested, "id", "Id", "productId", "ProductId");
-    return products.find((item) => String(item.id) === String(productId)) ?? nested;
-  };
-  const addSlide = (record, kind, defaultLabel) => {
-    if (!record || !isEnabled(valueOf(record, "isActive", "IsActive"))) return;
-    const product = findProduct(record);
-    const image = resolveProductImageUrl(
-      valueOf(record, "imageUrl", "ImageUrl", "desktopImageUrl", "DesktopImageUrl", "bannerImageUrl", "BannerImageUrl") ??
-      product.imageUrls?.[0] ??
-      product.image ??
-      product.imageUrl ??
-      ""
-    );
-    if (!image || seenImages.has(image)) return;
-    seenImages.add(image);
-    slides.push({
-      key: `${kind}-${valueOf(record, "id", "Id", "productId", "ProductId") ?? slides.length}`,
-      image,
-      title: valueOf(record, "title", "Title", "headline", "Headline") || product.productName || "Made for everyday living",
-      description: valueOf(record, "description", "Description", "message", "Message") ||
-        "Thoughtful finds for your home, selected by Emyra.",
-      label: valueOf(record, "badgeText", "BadgeText", "eyebrow", "Eyebrow", "label", "Label") || defaultLabel,
-      price: product.price,
-    });
-  };
-
-  const offers = valueOf(homePage, "offers", "Offers");
-  const activeOffer =
-    valueOf(homePage, "activeOffer", "ActiveOffer") ??
-    (Array.isArray(offers) ? offers.find((offer) =>
-      isEnabled(valueOf(offer, "isActive", "IsActive"))
-    ) : undefined);
-  if (activeOffer) {
-    const startsAt = Date.parse(valueOf(activeOffer, "startsAt", "StartsAt") || "");
-    const endsAt = Date.parse(valueOf(activeOffer, "endsAt", "EndsAt") || "");
-    const isInSchedule =
-      (!Number.isFinite(startsAt) || startsAt <= Date.now()) &&
-      (!Number.isFinite(endsAt) || endsAt > Date.now());
-    if (isInSchedule) addSlide(activeOffer, "offer", "LATEST OFFER");
-  }
-
-  const configuredSlides = valueOf(homePage, "heroSlides", "HeroSlides", "slides", "Slides");
-  if (Array.isArray(configuredSlides)) {
-    [...configuredSlides]
-      .sort((a, b) =>
-        Number(valueOf(a, "sortOrder", "SortOrder") ?? 0) -
-        Number(valueOf(b, "sortOrder", "SortOrder") ?? 0)
-      )
-      .forEach((slide) => addSlide(slide, "featured", "FEATURED PICK"));
-  }
-
-  [...products]
-    .sort((a, b) => {
-      const aDate = Date.parse(a.createdAt || "");
-      const bDate = Date.parse(b.createdAt || "");
-      return (Number.isFinite(bDate) ? bDate : 0) - (Number.isFinite(aDate) ? aDate : 0);
-    })
-    .forEach((product) => {
-      if (slides.length >= 5) return;
-      addSlide({ product, productId: product.id, imageUrl: product.imageUrls?.[0] || product.image }, "product", "NEW AT EMYRA");
-    });
-
-  return slides.slice(0, 5);
-}
+const STAFF_ROLES = ["Admin", "SuperAdmin", "Super Admin", "Manager"];
 
 const emptySignup = {
   fullName: "",
@@ -165,80 +70,84 @@ const responseMessage = (error, fallback) =>
   error?.response?.data?.Message ??
   error?.message ??
   fallback;
+const otpOf = (result) => result?.otp ?? result?.Otp;
+const betaOf = (result) => result?.isBeta ?? result?.IsBeta ?? isBetaOtp();
+
+const readStoredRoles = () => {
+  try {
+    const roles = JSON.parse(localStorage.getItem("roles") || "[]");
+    return Array.isArray(roles) ? roles : [];
+  } catch {
+    return [];
+  }
+};
 
 function Login() {
   const dispatch = useDispatch();
   const navigate = useNavigate();
   const location = useLocation();
+  const [method, setMethod] = useState("otp");
   const [formData, setFormData] = useState({ identifier: "", password: "" });
+  const [showPassword, setShowPassword] = useState(false);
+  const [formError, setFormError] = useState("");
   const [loading, setLoading] = useState(false);
   const [modal, setModal] = useState("");
   const [modalStep, setModalStep] = useState("details");
   const [signup, setSignup] = useState(emptySignup);
   const [reset, setReset] = useState(emptyReset);
-  const [promoSlides, setPromoSlides] = useState([]);
-  const [activePromo, setActivePromo] = useState(0);
-  const [promoLoading, setPromoLoading] = useState(true);
+  const [mobile, setMobile] = useState("");
+  const [otp, setOtp] = useState("");
+  const [otpStep, setOtpStep] = useState("mobile");
+  const [challengeId, setChallengeId] = useState("");
+  const [betaHint, setBetaHint] = useState("");
+
+  const requestedRedirect = new URLSearchParams(location.search).get("redirect");
+  const safeRedirect =
+    requestedRedirect?.startsWith("/") &&
+    !requestedRedirect.startsWith("//") &&
+    requestedRedirect !== "/login"
+      ? requestedRedirect
+      : null;
+
+  const goAfterLogin = (auth) => {
+    const role = auth?.roles?.[0] || readStoredRoles()[0];
+    if (safeRedirect) {
+      navigate(safeRedirect, { replace: true });
+      return;
+    }
+    if (STAFF_ROLES.includes(role)) {
+      navigate("/dashboard", { replace: true });
+      return;
+    }
+    navigate("/", { replace: true });
+  };
 
   useEffect(() => {
-    let active = true;
-    Promise.allSettled([
-      productService.getProducts(),
-      publicApiClient.get("/HomePage/GetPublished"),
-    ])
-      .then(([productsResult, homePageResult]) => {
-        if (!active) return;
-        const products = productsResult.status === "fulfilled" ? productsResult.value : [];
-        if (productsResult.status === "rejected") {
-          console.warn("Could not load login showcase products:", productsResult.reason);
-        }
-
-        let homePage = {};
-        if (homePageResult.status === "fulfilled") {
-          try {
-            homePage = unwrapPublishedHomePage(homePageResult.value);
-          } catch (error) {
-            console.warn("Could not read published login offers:", error);
-          }
-        } else {
-          console.warn("Could not load login showcase offers:", homePageResult.reason);
-        }
-
-        setPromoSlides(buildLoginSlides(homePage, products));
-        setActivePromo(0);
-      })
-      .catch((error) => {
-        console.error("Could not prepare login showcase:", error);
-        if (active) setPromoSlides([]);
-      })
-      .finally(() => {
-        if (active) setPromoLoading(false);
-      });
-
-    return () => {
-      active = false;
-    };
+    if (!localStorage.getItem("accessToken")) return;
+    goAfterLogin({ roles: readStoredRoles() });
+    // Redirect once if a session already exists.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  useEffect(() => {
-    if (promoSlides.length < 2) return undefined;
-    const timer = window.setInterval(() => {
-      setActivePromo((current) => (current + 1) % promoSlides.length);
-    }, 5000);
-    return () => window.clearInterval(timer);
-  }, [promoSlides.length]);
-
   const handleLoginChange = (event) => {
+    setFormError("");
     setFormData((current) => ({ ...current, [event.target.name]: event.target.value }));
   };
 
   const loginHandler = async (event) => {
     event.preventDefault();
     const identifier = formData.identifier.trim();
-    if (!identifier) return showWarning("Contact required", "Enter your email address or mobile number.");
-    if (!formData.password) return showWarning("Password required", "Enter your password.");
+    if (!identifier) {
+      setFormError("Enter your email address or mobile number.");
+      return;
+    }
+    if (!formData.password) {
+      setFormError("Enter your password.");
+      return;
+    }
 
     setLoading(true);
+    setFormError("");
     try {
       const auth = await authService.login({ identifier, password: formData.password });
       if (!auth?.accessToken || !auth?.user) {
@@ -246,30 +155,85 @@ function Login() {
       }
 
       dispatch(loginSuccess(auth));
-      await showSuccess("Login successful", `Welcome ${auth.user.fullName || auth.user.name || "back"}`);
-      cartService.mergeGuestCart();
-
-      const role = auth.roles?.[0];
-      const requestedRedirect = new URLSearchParams(location.search).get("redirect");
-      const safeRedirect =
-        requestedRedirect?.startsWith("/") &&
-        !requestedRedirect.startsWith("//") &&
-        requestedRedirect !== "/login"
-          ? requestedRedirect
-          : null;
-
-      if (safeRedirect) {
-        navigate(safeRedirect);
-      } else if (["Admin", "SuperAdmin", "Super Admin", "Manager"].includes(role)) {
-        navigate("/dashboard");
-      } else {
-        navigate("/");
-      }
+      await cartService.mergeGuestCart();
+      goAfterLogin(auth);
     } catch (error) {
-      showError("Login failed", responseMessage(error, "Please check your credentials and try again."));
+      setFormError(responseMessage(error, "Please check your credentials and try again."));
     } finally {
       setLoading(false);
     }
+  };
+
+  const sendLoginOtp = async (event) => {
+    event.preventDefault();
+    if (!isValidMobile(mobile)) {
+      setFormError("Enter a valid 10-digit mobile number.");
+      return;
+    }
+
+    setLoading(true);
+    setFormError("");
+    try {
+      const result = await authService.requestLoginOtp({ mobileNumber: normalizeMobile(mobile) });
+      const id = challengeIdOf(result);
+      setChallengeId(id);
+      setOtpStep("otp");
+      const showBeta = betaOf(result);
+      const betaCode = otpOf(result) || (showBeta ? BETA_OTP : "");
+      setBetaHint(showBeta && betaCode ? betaCode : "");
+      if (showBeta && betaCode) setOtp(betaCode);
+      else setOtp("");
+    } catch (error) {
+      setFormError(responseMessage(error, "Unable to send OTP."));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const verifyLoginOtp = async (event) => {
+    event.preventDefault();
+    if (!isValidOtp(otp)) {
+      setFormError("Enter the OTP sent to your mobile number.");
+      return;
+    }
+
+    setLoading(true);
+    setFormError("");
+    try {
+      const auth = await authService.verifyLoginOtp({ challengeId, otp: otp.trim() });
+      if (!auth?.accessToken || !auth?.user) {
+        throw new Error("Login succeeded but the session details were missing.");
+      }
+      dispatch(loginSuccess(auth));
+      await cartService.mergeGuestCart?.();
+      goAfterLogin(auth);
+    } catch (error) {
+      setFormError(responseMessage(error, "The OTP is invalid or has expired."));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const resendLoginOtp = async () => {
+    setLoading(true);
+    setFormError("");
+    try {
+      const result = await authService.requestLoginOtp({ mobileNumber: normalizeMobile(mobile) });
+      setChallengeId(challengeIdOf(result));
+      const showBeta = betaOf(result);
+      const betaCode = otpOf(result) || (showBeta ? BETA_OTP : "");
+      setBetaHint(showBeta && betaCode ? betaCode : "");
+      setOtp(showBeta && betaCode ? betaCode : "");
+    } catch (error) {
+      setFormError(responseMessage(error, "Unable to resend OTP."));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const switchMethod = (next) => {
+    setMethod(next);
+    setFormError("");
   };
 
   const openModal = (name) => {
@@ -328,6 +292,7 @@ function Login() {
         password: signup.password,
       });
       setFormData((current) => ({ ...current, identifier: signup.contact.trim(), password: "" }));
+      setMethod("password");
       setModal("");
       await showSuccess("Account verified", "Your account is ready. Sign in to continue.");
     } catch (error) {
@@ -374,6 +339,7 @@ function Login() {
         newPassword: reset.newPassword,
       });
       setFormData((current) => ({ ...current, identifier: reset.identifier.trim(), password: "" }));
+      setMethod("password");
       setModal("");
       await showSuccess("Password updated", "Sign in with your new password.");
     } catch (error) {
@@ -393,11 +359,11 @@ function Login() {
               ...getContactPayload(signup.contact),
             })
           : await authService.requestPasswordReset({ identifier: reset.identifier.trim() });
-      const challengeId = challengeIdOf(result);
+      const nextChallengeId = challengeIdOf(result);
       if (modal === "signup") {
-        setSignup((current) => ({ ...current, challengeId, otp: "" }));
+        setSignup((current) => ({ ...current, challengeId: nextChallengeId, otp: "" }));
       } else {
-        setReset((current) => ({ ...current, challengeId, otp: "" }));
+        setReset((current) => ({ ...current, challengeId: nextChallengeId, otp: "" }));
       }
       await showSuccess("New code sent", "Use the latest verification code.");
     } catch (error) {
@@ -407,159 +373,231 @@ function Login() {
     }
   };
 
-  const currentPromo = promoSlides[activePromo] || promoSlides[0];
-  const promoPrice = Number(currentPromo?.price);
-  const formattedPromoPrice =
-    Number.isFinite(promoPrice) && promoPrice > 0
-      ? new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(promoPrice)
-      : "";
-
   return (
-    <div className="login-container">
-      <section className="login-showcase" aria-label="Emyra store highlights">
-        <div className="login-showcase-glow" aria-hidden="true" />
-        <header className="login-showcase-header">
-          <Link to="/" className="login-brand" aria-label="Emyra home">
-            <span className="login-brand-mark">E</span>
-            <span>emyra</span>
-          </Link>
-          <span className="login-brand-caption">Thoughtful finds for home</span>
-        </header>
+    <div className="login-page">
+      <aside className="login-aside" aria-label={`${storeDetails.brand} account benefits`}>
+        <Link to="/" className="login-brand" aria-label={`${storeDetails.brand} home`}>
+          <span className="login-brand-mark" aria-hidden="true">
+            <FaShieldAlt />
+          </span>
+          <span>{storeDetails.brand}</span>
+        </Link>
+        <div className="login-aside-copy">
+          <p className="login-kicker">Customer account</p>
+          <h1>Sign in to shop, track orders, and checkout faster.</h1>
+          <p>
+            Use your mobile number for OTP login. The same number signs you in the next time you shop.
+          </p>
+          <ul className="login-benefits">
+            <li>
+              <FaMobileAlt aria-hidden="true" />
+              <span>OTP login with your mobile number</span>
+            </li>
+            <li>
+              <FaTruck aria-hidden="true" />
+              <span>Track delivery and manage your orders</span>
+            </li>
+            <li>
+              <FaLock aria-hidden="true" />
+              <span>GST invoice on every purchase</span>
+            </li>
+          </ul>
+        </div>
+        <p className="login-aside-foot">Need help? {storeDetails.phone} · {storeDetails.email}</p>
+      </aside>
 
-        <div className="login-showcase-content">
-          <div className="login-showcase-copy">
-            <p className="login-eyebrow">Everyday living, made better</p>
-            <h1>Find something lovely for your home.</h1>
-            <p className="login-tagline">
-              Discover useful, thoughtfully selected products for the little moments that make a house feel like yours.
-            </p>
+      <main className="login-main">
+        <section className="login-card" aria-labelledby="login-title">
+          <Link to="/" className="login-brand login-brand-mobile" aria-label={`${storeDetails.brand} home`}>
+            <span className="login-brand-mark" aria-hidden="true">
+              <FaShieldAlt />
+            </span>
+            <span>{storeDetails.brand}</span>
+          </Link>
+
+          <h2 id="login-title">Sign in</h2>
+          <p className="login-lead">
+            {method === "otp"
+              ? otpStep === "otp"
+                ? "Enter the OTP sent to your mobile number."
+                : "Enter your mobile number to receive a one-time password."
+              : "Use your email or mobile number and password."}
+          </p>
+
+          <div className="login-tabs" role="tablist" aria-label="Sign-in method">
+            <button
+              type="button"
+              role="tab"
+              id="login-tab-otp"
+              aria-selected={method === "otp"}
+              aria-controls="login-panel-otp"
+              className={method === "otp" ? "is-active" : ""}
+              onClick={() => switchMethod("otp")}
+            >
+              Mobile OTP
+            </button>
+            <button
+              type="button"
+              role="tab"
+              id="login-tab-password"
+              aria-selected={method === "password"}
+              aria-controls="login-panel-password"
+              className={method === "password" ? "is-active" : ""}
+              onClick={() => switchMethod("password")}
+            >
+              Password
+            </button>
           </div>
 
-          <article className="login-promo-card" aria-live="polite">
-            <div className="login-promo-image">
-              {currentPromo?.image ? (
-                <img src={currentPromo.image} alt={currentPromo.title} />
-              ) : (
-                <div className="login-promo-placeholder" aria-hidden="true">
-                  <FaBoxOpen />
-                </div>
-              )}
-              <span className="login-promo-badge"><FaTag aria-hidden="true" /> {currentPromo?.label || "LATEST FROM EMYRA"}</span>
-            </div>
-            <div className="login-promo-details">
-              <div>
-                <p className="login-promo-kicker">
-                  {promoLoading ? "CURATING THE LATEST" : currentPromo?.label || "THE EMYRA EDIT"}
-                </p>
-                <h2>{currentPromo?.title || "Thoughtful essentials for everyday living."}</h2>
-                <p className="login-promo-description">
-                  {currentPromo?.description || "Explore our latest products and find the right details for your home."}
-                </p>
-              </div>
-              <div className="login-promo-footer">
-                {formattedPromoPrice && <strong>{formattedPromoPrice}</strong>}
-                <Link to="/products" className="login-shop-link">
-                  Explore the collection <FaArrowRight aria-hidden="true" />
-                </Link>
-              </div>
-              {promoSlides.length > 1 && (
-                <div className="login-promo-controls" aria-label="Featured products and offers">
-                  <button
-                    type="button"
-                    aria-label="Previous featured item"
-                    onClick={() => setActivePromo((activePromo - 1 + promoSlides.length) % promoSlides.length)}
-                  >
-                    <FaChevronLeft aria-hidden="true" />
-                  </button>
-                  <div className="login-promo-dots">
-                    {promoSlides.map((slide, index) => (
-                      <button
-                        type="button"
-                        key={slide.key}
-                        className={index === activePromo ? "is-active" : ""}
-                        aria-label={`Show featured item ${index + 1}`}
-                        aria-current={index === activePromo ? "true" : undefined}
-                        onClick={() => setActivePromo(index)}
-                      />
-                    ))}
+          {method === "otp" ? (
+            <div id="login-panel-otp" role="tabpanel" aria-labelledby="login-tab-otp">
+              {otpStep === "mobile" ? (
+                <form onSubmit={sendLoginOtp}>
+                  <label className="login-field-label" htmlFor="login-mobile">Mobile number</label>
+                  <div className="input-group">
+                    <span className="input-prefix">+91</span>
+                    <input
+                      id="login-mobile"
+                      type="tel"
+                      inputMode="numeric"
+                      name="mobile"
+                      placeholder="10-digit mobile number"
+                      value={mobile}
+                      onChange={(event) => {
+                        setFormError("");
+                        setMobile(event.target.value);
+                      }}
+                      autoComplete="tel"
+                      maxLength={15}
+                      required
+                    />
                   </div>
-                  <button
-                    type="button"
-                    aria-label="Next featured item"
-                    onClick={() => setActivePromo((activePromo + 1) % promoSlides.length)}
-                  >
-                    <FaChevronRight aria-hidden="true" />
+                  {formError && <p className="login-error" role="alert">{formError}</p>}
+                  <button type="submit" className="login-btn" disabled={loading}>
+                    {loading && <FaSpinner className="auth-button-spinner" aria-hidden="true" />}
+                    {loading ? "Sending OTP..." : "Get OTP"}
+                    {!loading && <FaArrowRight aria-hidden="true" />}
                   </button>
-                </div>
+                </form>
+              ) : (
+                <form onSubmit={verifyLoginOtp}>
+                  <p className="login-otp-sent">OTP sent to +91 {normalizeMobile(mobile)}</p>
+                  <label className="login-field-label" htmlFor="login-otp">Enter OTP</label>
+                  <div className="input-group">
+                    <input
+                      id="login-otp"
+                      className="input-plain"
+                      type="text"
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
+                      placeholder="6-digit OTP"
+                      value={otp}
+                      onChange={(event) => {
+                        setFormError("");
+                        setOtp(event.target.value);
+                      }}
+                      maxLength={8}
+                      required
+                    />
+                  </div>
+                  {betaHint && (
+                    <p className="login-beta" role="status">
+                      Beta OTP: <strong>{betaHint}</strong>
+                    </p>
+                  )}
+                  {formError && <p className="login-error" role="alert">{formError}</p>}
+                  <button type="submit" className="login-btn" disabled={loading}>
+                    {loading && <FaSpinner className="auth-button-spinner" aria-hidden="true" />}
+                    {loading ? "Verifying..." : "Verify and continue"}
+                    {!loading && <FaArrowRight aria-hidden="true" />}
+                  </button>
+                  <div className="login-otp-actions">
+                    <button
+                      type="button"
+                      className="text-link"
+                      disabled={loading}
+                      onClick={() => {
+                        setOtpStep("mobile");
+                        setOtp("");
+                        setBetaHint("");
+                        setFormError("");
+                      }}
+                    >
+                      Change number
+                    </button>
+                    <button type="button" className="text-link" disabled={loading} onClick={resendLoginOtp}>
+                      Resend OTP
+                    </button>
+                  </div>
+                </form>
               )}
             </div>
-          </article>
-        </div>
+          ) : (
+            <div id="login-panel-password" role="tabpanel" aria-labelledby="login-tab-password">
+              <form onSubmit={loginHandler}>
+                <label className="login-field-label" htmlFor="login-identifier">Email or mobile number</label>
+                <div className="input-group">
+                  <input
+                    id="login-identifier"
+                    className="input-plain"
+                    type="text"
+                    name="identifier"
+                    placeholder="Email or mobile number"
+                    value={formData.identifier}
+                    onChange={handleLoginChange}
+                    autoComplete="username"
+                    required
+                  />
+                </div>
 
-        <p className="login-showcase-footnote">A little more comfort. A little more you.</p>
-      </section>
+                <label className="login-field-label" htmlFor="login-password">Password</label>
+                <div className="input-group">
+                  <input
+                    id="login-password"
+                    className="input-plain input-with-action"
+                    type={showPassword ? "text" : "password"}
+                    name="password"
+                    placeholder="Enter your password"
+                    value={formData.password}
+                    onChange={handleLoginChange}
+                    autoComplete="current-password"
+                    required
+                  />
+                  <button
+                    type="button"
+                    className="password-toggle"
+                    onClick={() => setShowPassword((current) => !current)}
+                    aria-label={showPassword ? "Hide password" : "Show password"}
+                  >
+                    {showPassword ? <FaEyeSlash aria-hidden="true" /> : <FaEye aria-hidden="true" />}
+                  </button>
+                </div>
 
-      <section className="login-right" aria-labelledby="login-title">
-        <div className="login-card">
-          <p className="login-form-eyebrow">YOUR EMYRA ACCOUNT</p>
-          <h2 id="login-title">Welcome back</h2>
-          <p className="sub-text">Sign in to pick up where you left off.</p>
-          <form onSubmit={loginHandler}>
-            <label className="login-field-label" htmlFor="login-identifier">Email or mobile number</label>
-            <div className="input-group">
-              <FaEnvelope className="input-icon" aria-hidden="true" />
-              <input
-                id="login-identifier"
-                type="text"
-                name="identifier"
-                placeholder="you@example.com"
-                value={formData.identifier}
-                onChange={handleLoginChange}
-                autoComplete="username"
-                aria-label="Email address or mobile number"
-                required
-              />
+                <div className="login-options">
+                  <button type="button" className="text-link" onClick={() => openModal("forgot")}>
+                    Forgot password?
+                  </button>
+                </div>
+
+                {formError && <p className="login-error" role="alert">{formError}</p>}
+                <button type="submit" className="login-btn" disabled={loading}>
+                  {loading && <FaSpinner className="auth-button-spinner" aria-hidden="true" />}
+                  {loading ? "Signing in..." : "Sign in"}
+                  {!loading && <FaArrowRight aria-hidden="true" />}
+                </button>
+              </form>
             </div>
+          )}
 
-            <label className="login-field-label" htmlFor="login-password">Password</label>
-            <div className="input-group">
-              <FaLock className="input-icon" aria-hidden="true" />
-              <input
-                id="login-password"
-                type="password"
-                name="password"
-                placeholder="Enter your password"
-                value={formData.password}
-                onChange={handleLoginChange}
-                autoComplete="current-password"
-                aria-label="Password"
-                required
-              />
-            </div>
-
-            <div className="options">
-              <span>Welcome to a more thoughtful home.</span>
-              <button type="button" className="text-link" onClick={() => openModal("forgot")}>
-                Forgot password?
-              </button>
-            </div>
-
-            <button type="submit" className="login-btn" disabled={loading}>
-              {loading && <FaSpinner className="auth-button-spinner" aria-hidden="true" />}
-              {loading ? "Signing you in..." : "Sign in"}
-              {!loading && <FaArrowRight aria-hidden="true" />}
+          <p className="signup-text">
+            New to {storeDetails.brand}?
+            <button type="button" className="text-link" onClick={() => openModal("signup")}>
+              Create an account
             </button>
-
-            <p className="signup-text">
-              New to Emyra?
-              <button type="button" className="text-link" onClick={() => openModal("signup")}>
-                Create an account
-              </button>
-            </p>
-          </form>
+          </p>
           <Link to="/" className="login-home-link">Continue browsing as a guest</Link>
-        </div>
-      </section>
+        </section>
+      </main>
 
       {modal && (
         <div
@@ -622,6 +660,7 @@ function Login() {
                         required
                         maxLength={8}
                       />
+                      {isBetaOtp() && <small>Beta OTP: {BETA_OTP}</small>}
                     </label>
                     <label className="auth-field">
                       Create password
@@ -693,6 +732,7 @@ function Login() {
                         required
                         maxLength={8}
                       />
+                      {isBetaOtp() && <small>Beta OTP: {BETA_OTP}</small>}
                     </label>
                     <label className="auth-field">
                       New password

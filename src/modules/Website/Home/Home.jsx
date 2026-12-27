@@ -1,10 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { FaArrowRight, FaBoxOpen, FaChevronLeft, FaChevronRight, FaTag } from "react-icons/fa";
+import { FaArrowRight, FaBoxOpen, FaChevronLeft, FaChevronRight, FaHeadset, FaLock, FaShippingFast, FaTag, FaUndoAlt } from "react-icons/fa";
 import "./home.css";
 import publicApiClient from "../../../services/publicapiClient";
 import productService, { getProductCategories, resolveProductImageUrl } from "../../../services/productService";
+import cartService from "../../../services/cartService";
 import { categoryUrl, productUrl } from "../../../services/productUrl";
+import MobileOtpLogin from "../../Auth/MobileOtpLogin";
+import { isLoggedIn } from "../../../config/otp";
+import { showError, showSuccess } from "../../../shared/utils/alert";
 const PERKS = [
   { icon: "01", bg: "#e8f1ef", color: "#08756d", title: "Manufacturer & wholesaler", desc: "A focused range of appliance protection products." },
   { icon: "02", bg: "#f6efdf", color: "#987334", title: "Home and trade use", desc: "Browse practical covers for everyday appliances." },
@@ -142,8 +146,7 @@ function getCarouselSlides(homePage, products) {
           { ...nestedProduct, id: productId };
         const title =
           getValue(slide, "title", "Title", "headline", "Headline") ||
-          product.productName ||
-          "Explore our appliance covers";
+          "Appliance covers for everyday living.";
 
         return {
           product,
@@ -233,7 +236,7 @@ function getFeaturedOffer(homePage, products) {
 
   return {
     product,
-    title: discounted ? `Save on ${product.productName}` : "Find the right cover for your home",
+    title: discounted ? "Save on this featured appliance cover" : "Find the right cover for your home",
     description: discounted
       ? `Shop this appliance cover at ${formatPrice(product.price)}.`
       : "Explore our latest appliance covers, selected for everyday protection.",
@@ -449,7 +452,7 @@ const HomeCarousel = ({ slides }) => {
           )}
           <div className="home-hero-actions">
             <Link to={productLink} className="home-button home-button-primary">
-              View product <FaArrowRight aria-hidden="true" />
+              Shop now <FaArrowRight aria-hidden="true" />
             </Link>
             <Link to="/products" className="home-button home-button-secondary">Browse all products</Link>
           </div>
@@ -580,7 +583,7 @@ const HomeCategories = ({ products }) => {
   );
 };
 
-const HomeProducts = ({ products, loading, error }) => (
+const HomeProducts = ({ products, loading, error, onAdd }) => (
   <section className="home-products" id="products">
     <div className="home-section-heading">
       <div>
@@ -624,7 +627,10 @@ const HomeProducts = ({ products, loading, error }) => (
                     {product.stock > 0 ? `${product.stock} in stock` : "Out of stock"}
                   </p>
                 )}
-                <Link to={link} className="home-product-details">View details <FaArrowRight aria-hidden="true" /></Link>
+                <div className="home-product-actions">
+                  <button type="button" className="home-product-cart" onClick={() => onAdd(product, false)}>Add to cart</button>
+                  <Link to={link} className="home-product-details">View details <FaArrowRight aria-hidden="true" /></Link>
+                </div>
               </div>
             </article>
           );
@@ -641,6 +647,8 @@ const Home = () => {
   const [productsLoading, setProductsLoading] = useState(true);
   const [productsError, setProductsError] = useState("");
   const [campaignUnavailable, setCampaignUnavailable] = useState(false);
+  const [otpOpen, setOtpOpen] = useState(false);
+  const [pendingProduct, setPendingProduct] = useState(null);
 
   useEffect(() => {
     let active = true;
@@ -713,20 +721,46 @@ const Home = () => {
     [latestProducts]
   );
 
+  const addHomeProduct = async (product, buyNow = false) => {
+    if (!isLoggedIn()) {
+      setPendingProduct({ product, buyNow });
+      setOtpOpen(true);
+      return;
+    }
+    try {
+      await cartService.addToCart({
+        ...product,
+        id: getProductId(product),
+        title: product.productName,
+        productName: product.productName,
+        image: getProductImage(product),
+        price: product.price,
+      }, 1);
+      showSuccess("Added to cart", `${product.productName || "Product"} is in your cart.`);
+      if (buyNow) window.location.assign(`/checkout?productId=${encodeURIComponent(getProductId(product))}`);
+    } catch (error) {
+      showError("Cart error", error.response?.data?.message || error.message || "Unable to add this product.");
+    }
+  };
+
   return (
-    <div className="fiva-home">
-      <p className="home-content-notice" role="status">
-        <strong>Under Maintenance</strong> - We're making improvements to the store. Thanks for your patience.
-      </p>
+    <div className="fiva-home store-home">
+      <div className="home-promo-bar">Free delivery on prepaid orders · Easy 7-day support · GST invoice available</div>
       {campaignUnavailable && (
         <p className="home-content-notice" role="status">
           Homepage campaigns are not available yet. Showing products from the catalogue.
         </p>
       )}
       <HomeCarousel slides={slides} />
+      <section className="home-trust-strip" aria-label="Store benefits">
+        <div><FaShippingFast aria-hidden="true" /><span><strong>Fast delivery</strong>Tracked shipping across India</span></div>
+        <div><FaLock aria-hidden="true" /><span><strong>Secure checkout</strong>OTP login and protected payments</span></div>
+        <div><FaUndoAlt aria-hidden="true" /><span><strong>Easy cancellation</strong>Cancel eligible orders from My Orders</span></div>
+        <div><FaHeadset aria-hidden="true" /><span><strong>Customer support</strong>Help for retail and wholesale buyers</span></div>
+      </section>
       <HomeOffer offer={offer} />
       <HomeCategories products={latestProducts} />
-      <HomeProducts products={latestProducts} loading={productsLoading} error={productsError} />
+      <HomeProducts products={latestProducts} loading={productsLoading} error={productsError} onAdd={addHomeProduct} />
 
       <section className="b2b-section fiva-enquiry" id="wholesale">
         <div className="b2b-grid">
@@ -754,6 +788,15 @@ const Home = () => {
           <B2BForm productCategories={productCategories} />
         </div>
       </section>
+      <MobileOtpLogin
+        open={otpOpen}
+        title="Login to add this product"
+        onClose={() => setOtpOpen(false)}
+        onSuccess={() => {
+          setOtpOpen(false);
+          if (pendingProduct) addHomeProduct(pendingProduct.product, pendingProduct.buyNow);
+        }}
+      />
     </div>
   );
 };

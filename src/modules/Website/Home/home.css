@@ -99,7 +99,7 @@
   place-items: center;
   background: #e8efeb;
   color: var(--fiva-teal);
-  font-family: "Playfair Display", Georgia, serif;
+  font-family: Inter, "Segoe UI", sans-serif;
   font-size: 48px;
   font-weight: 700;
 }
@@ -174,7 +174,7 @@
 }
 
 .hero-title {
-  font-family: 'Playfair Display', serif;
+  font-family: Inter, "Segoe UI", sans-serif;
   font-size: clamp(40px, 5vw, 68px);
   font-weight: 900;
   line-height: 1.08;
@@ -233,7 +233,7 @@
 
 .hero-stats { display: flex; gap: 36px; margin-top: 40px; }
 .hero-stat-num {
-  font-family: 'Playfair Display', serif;
+  font-family: Inter, "Segoe UI", sans-serif;
   font-size: 28px;
   font-weight: 700;
   color: var(--text);
@@ -269,7 +269,7 @@
 
 .hero-product-info { text-align: center; }
 .hero-product-info h3 { font-size: 16px; margin-bottom: 4px; color: var(--text); }
-.hero-product-info p  { color: var(--accent); font-size: 20px; font-weight: 700; font-family: 'Playfair Display', serif; }
+.hero-product-info p  { color: var(--accent); font-size: 20px; font-weight: 700; font-family: Inter, "Segoe UI", sans-serif; }
 
 /* ═══════════════════════════════════════════════
    SHARED SECTION HEADERS
@@ -338,7 +338,7 @@
   gap: 20px;
 }
 .promo-strip h3 {
-  font-family: 'Playfair Display', serif;
+  font-family: Inter, "Segoe UI", sans-serif;
   font-size: 22px;
   color: #0a0a0f;
   font-weight: 700;
@@ -476,7 +476,7 @@
   max-width: 300px;
 }
 .hs-quote-mark {
-  font-family: 'Playfair Display', Georgia, serif;
+  font-family: Inter, "Segoe UI", sans-serif;
   font-size: 64px;
   line-height: 0.8;
   opacity: 0.4;
@@ -593,7 +593,7 @@
   color: var(--text);
   line-height: 1.2;
   margin-bottom: 16px;
-  font-family: 'Playfair Display', serif;
+  font-family: Inter, "Segoe UI", sans-serif;
 }
 
 .b2b-info-desc {
@@ -850,7 +850,7 @@
   max-width: 610px;
   margin: 0;
   color: var(--fiva-ink);
-  font-family: "Playfair Display", Georgia, serif;
+  font-family: Inter, "Segoe UI", sans-serif;
   font-size: 54px;
   font-weight: 700;
   line-height: 1.08;
@@ -928,7 +928,7 @@
 .fiva-section-heading h2 {
   max-width: 620px;
   margin: 0;
-  font-family: "Playfair Display", Georgia, serif;
+  font-family: Inter, "Segoe UI", sans-serif;
   font-size: 32px;
   line-height: 1.2;
 }
@@ -958,11 +958,11 @@
 
 .fiva-home .hs-section { padding: 58px 64px 64px; background: #e8efeb; }
 .fiva-home .hs-label { color: var(--fiva-teal); }
-.fiva-home .hs-heading { max-width: 1312px; margin: 0 auto 22px; font-family: "Playfair Display", Georgia, serif; font-size: 30px; }
+.fiva-home .hs-heading { max-width: 1312px; margin: 0 auto 22px; font-family: Inter, "Segoe UI", sans-serif; font-size: 30px; }
 .fiva-home .hs-card { max-width: 1312px; margin: 0 auto; grid-template-columns: 1.1fr 0.9fr; min-height: 290px; border: 0; border-radius: 4px; box-shadow: none; }
 .fiva-home .hs-left { padding: 36px 42px; background: #fff; }
 .fiva-home .hs-tag { padding: 0; color: var(--fiva-teal); background: transparent; font-size: 10px; letter-spacing: 1px; }
-.fiva-home .hs-title { max-width: 460px; font-family: "Playfair Display", Georgia, serif; font-size: 29px; }
+.fiva-home .hs-title { max-width: 460px; font-family: Inter, "Segoe UI", sans-serif; font-size: 29px; }
 .fiva-home .hs-sub { max-width: 390px; }
 .fiva-home .hs-btn { padding: 11px 18px; border-radius: 4px; background: var(--fiva-teal); }
 .fiva-home .hs-right { min-height: 290px; padding: 22px; background: #f4f6f3; }
@@ -1294,11 +1294,11 @@
   max-width: 680px;
   margin: 0;
   color: var(--home-ink);
-  font-family: "Playfair Display", Georgia, serif;
+  font-family: Inter, "Segoe UI", sans-serif;
   font-size: clamp(34px, 3.2vw, 48px);
   font-weight: 700;
-  letter-spacing: -1.4px;
-  line-height: 1.08;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
 }
 
 .home-hero-description {
@@ -1520,7 +1520,7 @@
 .home-section-heading h2 {
   margin: 0;
   color: var(--home-ink);
-  font-family: "Playfair Display", Georgia, serif;
+  font-family: Inter, "Segoe UI", sans-serif;
   font-size: clamp(27px, 3vw, 36px);
   letter-spacing: -0.5px;
   line-height: 1.17;
@@ -1843,4 +1843,100 @@
   .home-offer-note { color: #e8f2ed; background: rgba(23, 39, 34, 0.94); }
   .home-offer-badge { color: #f1d99b; background: #51472d; }
   .home-content-notice { color: #f1d99b; background: #3a3424; }
+}
+
+/* Marketplace storefront refresh */
+.store-home {
+  font-family: Inter, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  background: #f4f6f8;
+}
+
+.home-promo-bar {
+  padding: 9px 16px;
+  color: #fff;
+  background: #0f3f3a;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.store-home .home-carousel {
+  background: linear-gradient(120deg, #ffffff 0%, #eef6f3 100%);
+}
+
+.store-home .home-carousel-copy h1,
+.store-home .home-section-heading h2,
+.store-home .home-offer-copy h2,
+.store-home .b2b-info-title {
+  font-family: Inter, "Segoe UI", sans-serif;
+  letter-spacing: -0.03em;
+  font-weight: 750;
+}
+
+.store-home .home-carousel-copy h1 {
+  font-size: clamp(32px, 4vw, 52px);
+  line-height: 1.12;
+}
+
+.store-home .home-hero-description,
+.store-home .home-product-name,
+.store-home .home-category-copy h3 {
+  letter-spacing: 0;
+  line-height: 1.45;
+}
+
+.home-trust-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  width: min(100%, 1296px);
+  margin: 0 auto;
+  padding: 18px clamp(20px, 5vw, 72px) 8px;
+}
+
+.home-trust-strip > div {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 14px;
+  border: 1px solid #e4eae6;
+  border-radius: 12px;
+  background: #fff;
+}
+
+.home-trust-strip svg { color: #08756d; margin-top: 3px; }
+.home-trust-strip strong { display: block; font-size: 13px; }
+.home-trust-strip span { color: #5d726c; font-size: 12px; line-height: 1.45; }
+
+.home-product-actions {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.home-product-cart {
+  min-height: 38px;
+  border: 0;
+  border-radius: 8px;
+  background: #f0b429;
+  color: #1d1d1f;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.store-home .home-product-card,
+.store-home .home-category-card {
+  border-radius: 14px;
+  box-shadow: 0 8px 20px rgba(20, 40, 36, 0.04);
+}
+
+@media (max-width: 900px) {
+  .home-trust-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 560px) {
+  .home-trust-strip { grid-template-columns: 1fr; padding-left: 20px; padding-right: 20px; }
 }

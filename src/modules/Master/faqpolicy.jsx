@@ -9,7 +9,7 @@ const TABS = {
   },
   policies: {
     label: "Policies", one: "policy", service: policyService, key: "policyId", name: "policyName",
-    empty: { policyId: 0, policyCode: "", policyName: "", policyType: "", description: "", effectiveFrom: "", effectiveTo: "", isActive: true },
+    empty: { policyId: "", policyCode: "", policyName: "", policyType: "", description: "", effectiveFrom: "", effectiveTo: "", isActive: true },
     fields: [
       ["policyCode", "Policy code"], ["policyName", "Policy name"], ["policyType", "Policy type"],
       ["description", "Description", "textarea"],
@@ -127,7 +127,8 @@ export default function FaqPolicyMaster() {
   return (
     <main className="fp">
       <style>{css}</style>
-      <h1>FAQs and policies</h1>
+      <h1>FAQ and Privacy master</h1>
+      <p>Create, edit, and remove store FAQs and privacy / policy documents.</p>
       <div className="fp-actions">
         {Object.entries(TABS).map(([id, t]) => (
           <button key={id} type="button" aria-pressed={tab === id} className={tab === id ? "primary" : ""} onClick={() => setTab(id)}>{t.label}</button>

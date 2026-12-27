@@ -74,15 +74,25 @@ function createCrud({ base, idField, normalize, deactivate = false }) {
   };
 }
 
-export const faqService = createCrud({
-  base: "/FAQ",
-  idField: "id",
-  normalize: normalizeFaq,
-});
+export const faqService = {
+  ...createCrud({
+    base: "/FAQ",
+    idField: "id",
+    normalize: normalizeFaq,
+  }),
+  async getPublic() {
+    return rows(await digitalApi.get("/FAQ/GetAll")).map(normalizeFaq);
+  },
+};
 
-export const policyService = createCrud({
-  base: "/Policy",
-  idField: "policyId",
-  normalize: normalizePolicy,
-  deactivate: true,
-});
+export const policyService = {
+  ...createCrud({
+    base: "/Policy",
+    idField: "policyId",
+    normalize: normalizePolicy,
+    deactivate: true,
+  }),
+  async getPublic() {
+    return rows(await digitalApi.get("/Policy/GetAll")).map(normalizePolicy);
+  },
+};

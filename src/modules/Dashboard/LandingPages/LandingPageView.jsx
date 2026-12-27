@@ -1,9 +1,20 @@
 // src/modules/Dashboard/LandingPages/LandingPageView.jsx   (route: /p/:slug - must be PUBLIC, outside auth/admin layout)
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useParams, useSearchParams } from "react-router-dom";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import landingPageService from "../../../services/landingPageService";
+import productService from "../../../services/productService";
 import LandingPageRenderer from "./LandingPageRenderer";
-import { clip, mapProductForLanding, mergeProduct, normalizePublic, productFromPage } from "./landingPageModel";
+import {
+  clip,
+  hydrateCampaignPage,
+  mapProductForLanding,
+  matchCatalogueProduct,
+  mergeProduct,
+  normalizePublic,
+  productFromPage,
+} from "./landingPageModel";
+import MobileOtpLogin from "../../Auth/MobileOtpLogin";
+import { isLoggedIn } from "../../../config/otp";
 import "./LandingPageView.css";
 
 const MB = 1024 * 1024;
@@ -173,12 +184,15 @@ function ReviewsSection({ slug, productId, rating, reviews, preview, onPosted })
 /* ------------------------------------------------------------------- page */
 export default function LandingPageView() {
   const { slug } = useParams();
+  const navigate = useNavigate();
   const [params] = useSearchParams();
   const preview = params.get("preview") === "1";
   const [data, setData] = useState(null);       // { page, ratings, reviews }
   const [product, setProduct] = useState(null); // live product: price, colours, sizes, stock
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
+  const [otpOpen, setOtpOpen] = useState(false);
+  const [pendingBuyTo, setPendingBuyTo] = useState("");
 
   const load = useCallback(async () => {
     try {
@@ -201,34 +215,59 @@ export default function LandingPageView() {
   useEffect(() => { void Promise.resolve().then(load); }, [load]);
 
   const page = data?.page;
-  const productId = page?.productId;
+  const savedProductId = page?.productId;
 
-  // live product data (price, variations, stock). If it fails the page still works without them.
+  // live product data (price, variations, stock). Campaign pages may have no saved product id,
+  // so fall back to the matching catalogue product.
   useEffect(() => {
-    if (!productId) return undefined;
+    if (!page) return undefined;
     let active = true;
-    landingPageService.getProduct(productId)
-      .then((raw) => { if (active) setProduct(raw ? mapProductForLanding(raw) : null); })
-      .catch(() => { if (active) setProduct(null); });
-    return () => { active = false; };
-  }, [productId]);
 
-  // options and price: the live product when it can be read, otherwise the copy saved with the page
+    const loadProduct = async () => {
+      const tryProduct = async (id) => {
+        if (!id) return null;
+        try {
+          const raw = await landingPageService.getProduct(id);
+          return raw ? mapProductForLanding(raw) : null;
+        } catch {
+          return null;
+        }
+      };
+
+      let live = await tryProduct(savedProductId);
+      if (!live) {
+        try {
+          const catalogue = await productService.getProducts();
+          const match = matchCatalogueProduct(page, catalogue);
+          live = match ? (await tryProduct(match.id)) || match : null;
+        } catch {
+          live = null;
+        }
+      }
+      if (active) setProduct(live);
+    };
+
+    void loadProduct();
+    return () => { active = false; };
+  }, [page, savedProductId]);
+
   const shownProduct = useMemo(
-    () => (page?.productId ? mergeProduct(product, productFromPage(page)) : null),
+    () => (product ? mergeProduct(product, productFromPage({ ...page, productId: product.id })) : page?.productId ? productFromPage(page) : null),
     [page, product]
   );
+  const campaignPage = useMemo(() => hydrateCampaignPage(page, shownProduct), [page, shownProduct]);
+  const productId = shownProduct?.id || campaignPage?.productId || "";
 
   // browser tab title and search description
   useEffect(() => {
     if (!page) return;
-    document.title = clip(page.title, 99);
+    document.title = clip(shownProduct?.name || page.title, 99);
     if (page.description) {
       let meta = document.querySelector('meta[name="description"]');
       if (!meta) { meta = document.createElement("meta"); meta.name = "description"; document.head.appendChild(meta); }
       meta.content = clip(page.description, 160);
     }
-  }, [page]);
+  }, [page, shownProduct]);
 
   // Where "Buy now" goes. Checkout receives the product and, for variations, the chosen variant.
   const getBuyTo = useCallback((variant) => {
@@ -236,30 +275,51 @@ export default function LandingPageView() {
     return variant?.id ? `${base}&variantId=${encodeURIComponent(variant.id)}` : base;
   }, [productId]);
 
+  const handleBuy = useCallback((variant) => {
+    const to = getBuyTo(variant);
+    if (!productId) return;
+    if (!isLoggedIn()) {
+      setPendingBuyTo(to);
+      setOtpOpen(true);
+      return;
+    }
+    navigate(to);
+  }, [getBuyTo, navigate, productId]);
+
   if (loading) return <main className="lp-state">Loading…</main>;
   if (error) return <main className="lp-state" role="alert">{error}</main>;
 
   const key = gid(productId);
-  const rating = data.ratings[key];
+  const rating = data.ratings[key] || Object.values(data.ratings)[0];
 
   return (
     <div className="lp-root">
       {preview && <div className="lp-preview-bar">Preview of your unsaved draft</div>}
       <LandingPageRenderer
-        page={page}
+        page={campaignPage}
         product={shownProduct}
         getBuyTo={getBuyTo}
+        onBuy={handleBuy}
         ratingSlot={productId ? <RatingSummary rating={rating} /> : null}
         reviewsSlot={productId ? (
           <ReviewsSection
             slug={slug}
             productId={productId}
             rating={rating}
-            reviews={data.reviews.filter((r) => r.productId === key)}
+            reviews={data.reviews.filter((r) => !key || r.productId === key || r.productId === gid(savedProductId))}
             preview={preview}
             onPosted={load}
           />
         ) : null}
+      />
+      <MobileOtpLogin
+        open={otpOpen}
+        title="Login to buy this product"
+        onClose={() => setOtpOpen(false)}
+        onSuccess={() => {
+          setOtpOpen(false);
+          if (pendingBuyTo) navigate(pendingBuyTo);
+        }}
       />
     </div>
   );

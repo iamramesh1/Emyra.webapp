@@ -17,6 +17,8 @@ import paymentService from "../../../services/paymentService";
 import shipmentService from "../../../services/shipmentService";
 import productService from "../../../services/productService";
 import PaymentModal from "./PaymentModel";
+import MobileOtpLogin from "../../Auth/MobileOtpLogin";
+import { isLoggedIn } from "../../../config/otp";
 
 const emptyAddress = {
   fullName: "",
@@ -29,7 +31,6 @@ const emptyAddress = {
 };
 
 const getAddressId = (addr) => addr?.addressId ?? addr?.id ?? addr?.Id;
-const isLoggedIn = () => !!localStorage.getItem("accessToken");
 
 const Checkout = () => {
   const navigate = useNavigate();
@@ -54,6 +55,7 @@ const Checkout = () => {
   const [saving, setSaving] = useState(false);
   const [placing, setPlacing] = useState(false);
   const [error, setError] = useState("");
+  const [otpOpen, setOtpOpen] = useState(false);
 
   const loadAll = useCallback(async () => {
     try {
@@ -138,10 +140,8 @@ const Checkout = () => {
   // ── Step 1: must be logged in before anything else ────────────────────
   useEffect(() => {
     if (!isLoggedIn()) {
-      const redirect = productId
-        ? `/checkout?productId=${encodeURIComponent(productId)}${variantId ? `&variantId=${encodeURIComponent(variantId)}` : ""}`
-        : "/checkout";
-      navigate(`/login?redirect=${encodeURIComponent(redirect)}`);
+      setOtpOpen(true);
+      setLoading(false);
       return;
     }
     Promise.resolve().then(loadAll);
@@ -149,7 +149,7 @@ const Checkout = () => {
 
   // ── Totals ──────────────────────────────────────────────────────────
   const subtotal = cart.reduce((s, i) => s + i.price * i.quantity, 0);
-  const discount = subtotal * 0.1;
+  const discount = 0;
   const codCharge = paymentMethod === "COD"
     ? cart.reduce((sum, item) => sum + Number(item.codCharge ?? item.CODCharge ?? 0) * item.quantity, 0)
     : 0;
@@ -320,6 +320,31 @@ const Checkout = () => {
     );
   }
 
+  if (!isLoggedIn()) {
+    return (
+      <div style={{ padding: "64px 24px", textAlign: "center" }}>
+        <h1>Login to continue checkout</h1>
+        <p style={{ color: "var(--text2)", margin: "12px 0 20px" }}>Enter your mobile number and OTP to place this order.</p>
+        <button type="button" onClick={() => setOtpOpen(true)} style={{ padding: "12px 24px", border: 0, borderRadius: 8, background: "var(--accent)", color: "#fff", fontWeight: 700 }}>
+          Login with mobile OTP
+        </button>
+        <MobileOtpLogin
+          open={otpOpen}
+          title="Login to place your order"
+          onClose={() => {
+            setOtpOpen(false);
+            navigate("/cart");
+          }}
+          onSuccess={() => {
+            setOtpOpen(false);
+            setLoading(true);
+            loadAll();
+          }}
+        />
+      </div>
+    );
+  }
+
   return (
     <div style={{ padding: "40px 64px", maxWidth: 1100, margin: "0 auto" }}>
       <Link
@@ -329,7 +354,7 @@ const Checkout = () => {
         <FaArrowLeft /> Back to Cart
       </Link>
 
-      <h1 style={{ fontFamily: "'Playfair Display', serif", fontSize: 36, marginBottom: 32 }}>
+      <h1 style={{ fontFamily: "'Inter', serif", fontSize: 36, marginBottom: 32 }}>
         Checkout
       </h1>
 
@@ -378,7 +403,7 @@ const Checkout = () => {
 
             {/* Address section */}
             <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-              <h3 style={{ fontFamily: "'Playfair Display', serif", fontSize: 22, marginBottom: 4 }}>
+              <h3 style={{ fontFamily: "'Inter', serif", fontSize: 22, marginBottom: 4 }}>
                 Delivery Address
               </h3>
 
@@ -460,7 +485,7 @@ const Checkout = () => {
 
             {/* Payment method section */}
             <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-              <h3 style={{ fontFamily: "'Playfair Display', serif", fontSize: 22, marginBottom: 4 }}>
+              <h3 style={{ fontFamily: "'Inter', serif", fontSize: 22, marginBottom: 4 }}>
                 Payment Method
               </h3>
 
@@ -500,7 +525,7 @@ const Checkout = () => {
 
           {/* ── Right: order summary ── */}
           <div style={{ background: "var(--surface)", border: "1px solid var(--border)", borderRadius: "var(--radius)", padding: 28, position: "sticky", top: 100 }}>
-            <h3 style={{ fontFamily: "'Playfair Display', serif", fontSize: 22, marginBottom: 24 }}></h3>
+            <h3 style={{ fontFamily: "Inter, sans-serif", fontSize: 22, marginBottom: 24 }}>Order summary</h3>
 
             <div style={{ display: "flex", flexDirection: "column", gap: 10, marginBottom: 20, maxHeight: 240, overflowY: "auto" }}>
               {cart.map((item) => (
@@ -518,10 +543,12 @@ const Checkout = () => {
                 <span>Subtotal ({cart.length} items)</span>
                 <span>₹{subtotal.toFixed(2)}</span>
               </div>
-              <div style={{ display: "flex", justifyContent: "space-between", fontSize: 14, color: "var(--success)" }}>
-                <span>Discount</span>
-                <span>-₹{discount.toFixed(2)}</span>
-              </div>
+              {discount > 0 && (
+                <div style={{ display: "flex", justifyContent: "space-between", fontSize: 14, color: "var(--success)" }}>
+                  <span>Discount</span>
+                  <span>-₹{discount.toFixed(2)}</span>
+                </div>
+              )}
               {paymentMethod === "COD" && codCharge > 0 && (
                 <div style={{ display: "flex", justifyContent: "space-between", fontSize: 14, color: "var(--text2)" }}>
                   <span>Cash on Delivery charge</span>
@@ -534,7 +561,7 @@ const Checkout = () => {
               </div>
             </div>
 
-            <div style={{ display: "flex", justifyContent: "space-between", fontFamily: "'Playfair Display', serif", fontSize: 22, fontWeight: 700, marginBottom: 24 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", fontFamily: "'Inter', serif", fontSize: 22, fontWeight: 700, marginBottom: 24 }}>
               <span>Total</span>
               <span style={{ color: "var(--accent)" }}>₹{total.toFixed(2)}</span>
             </div>
@@ -564,6 +591,19 @@ const Checkout = () => {
           onClose={() => setShowPaymentModal(false)}
         />
       )}
+      <MobileOtpLogin
+        open={otpOpen}
+        title="Login to place your order"
+        onClose={() => {
+          setOtpOpen(false);
+          if (!isLoggedIn()) navigate("/cart");
+        }}
+        onSuccess={() => {
+          setOtpOpen(false);
+          setLoading(true);
+          loadAll();
+        }}
+      />
     </div>
   );
 };

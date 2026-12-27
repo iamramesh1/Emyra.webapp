@@ -1,17 +1,21 @@
 import { useState } from "react";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { FaHeart, FaStar, FaShoppingCart, FaBolt, FaEye, FaChevronLeft, FaChevronRight } from "react-icons/fa";
 import cartService from "../../../services/cartService";
 import { productUrl } from "../../../services/productUrl";
+import { resolveProductImageUrl } from "../../../services/productService";
 import { showError, showSuccess } from "../../../shared/utils/alert";
 import QuoteRequestModal from "./QuoteRequestModal";
+import MobileOtpLogin from "../../Auth/MobileOtpLogin";
+import { isLoggedIn } from "../../../config/otp";
 
 const ProductCard = ({ product }) => {
   const [wished, setWished] = useState(false);
   const [quoteOpen, setQuoteOpen] = useState(false);
   const [imageIndex, setImageIndex] = useState(0);
   const [failedImage, setFailedImage] = useState("");
-  const location = useLocation();
+  const [otpOpen, setOtpOpen] = useState(false);
+  const [pendingBuyNow, setPendingBuyNow] = useState(false);
   const navigate = useNavigate();
   const productId = product.id ?? product.Id ?? product.productId ?? product.ProductId;
   const title = product.title || product.productName || product.Title || product.ProductsName || product.ProductName || "Product";
@@ -24,17 +28,21 @@ const ProductCard = ({ product }) => {
     ...(Array.isArray(product.images) ? product.images : []),
     ...(Array.isArray(product.Images) ? product.Images : []),
     image,
-  ].map((item) => typeof item === "string" ? item : item?.imageUrl ?? item?.ImageUrl ?? item?.ImagesPath ?? item?.imagesPath ?? item?.url ?? item?.Url).filter(Boolean))];
+  ].map((item) => typeof item === "string" ? item : item?.imageUrl ?? item?.ImageUrl ?? item?.ImagesPath ?? item?.imagesPath ?? item?.url ?? item?.Url)
+    .map((item) => resolveProductImageUrl(item))
+    .filter(Boolean))];
   const activeImage = images.length ? images[imageIndex % images.length] : "";
   const imageFailed = failedImage === activeImage;
   const ratingAverage = Number(product.ratingAverage ?? product.RatingAverage ?? product.rating?.rate) || 0;
   const ratingCount = Number(product.ratingCount ?? product.RatingCount ?? product.rating?.count) || 0;
+  const sellingPrice = Number(product.price ?? product.Price) || 0;
+  const mrp = Number(product.mrp ?? product.MRP ?? product.Mrp) || 0;
 
   const addToCart = async (e, buyNow = false) => {
     e.preventDefault();
-    if (!localStorage.getItem("accessToken")) {
-      const returnTo = `${location.pathname}${location.search}`;
-      navigate(`/login?redirect=${encodeURIComponent(returnTo)}`);
+    if (!isLoggedIn()) {
+      setPendingBuyNow(buyNow);
+      setOtpOpen(true);
       return;
     }
 
@@ -108,8 +116,8 @@ const ProductCard = ({ product }) => {
         <div className="product-title">{title}</div>
         <div className="product-price-row">
           <div>
-            <span className="price">₹{product.price ?? product.Price}</span>
-            <span className="price-old">₹{Math.round((product.price ?? product.Price ?? 0) * 1.3)}</span>
+            <span className="price">{sellingPrice > 0 ? `₹${sellingPrice}` : "Price on request"}</span>
+            {mrp > sellingPrice && sellingPrice > 0 && <span className="price-old">₹{mrp}</span>}
           </div>
           <div className="rating">
             <FaStar />
@@ -137,6 +145,15 @@ const ProductCard = ({ product }) => {
         </div>
       </div>
       {quoteOpen && <QuoteRequestModal product={product} onClose={() => setQuoteOpen(false)} />}
+      <MobileOtpLogin
+        open={otpOpen}
+        title="Login to continue"
+        onClose={() => setOtpOpen(false)}
+        onSuccess={() => {
+          setOtpOpen(false);
+          addToCart({ preventDefault() {} }, pendingBuyNow);
+        }}
+      />
     </div>
   );
 };

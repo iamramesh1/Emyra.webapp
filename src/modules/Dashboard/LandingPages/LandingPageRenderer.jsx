@@ -3,10 +3,10 @@ import { Link } from "react-router-dom";
 import {
   FaBoxOpen, FaCheck, FaChevronLeft, FaChevronRight, FaEnvelope, FaFileAlt, FaLock, FaMapMarkerAlt, FaPhoneAlt, FaShieldAlt, FaShoppingBag, FaTruck, FaUndoAlt,
 } from "react-icons/fa";
-import { clip } from "./landingPageModel";
+import { descriptionLines } from "./landingPageModel";
 import storeDetails from "../../../config/storeDetails";
 
-// Design of the public landing page, modelled on Apple's "Buy iPhone" page.
+// Design of the public campaign landing page: offer, product photo and Buy now stay together.
 //   page         form-shaped page (landingPageModel.mapPageFromApi)
 //   product      product with options: live data merged with the saved copy (landingPageModel.mergeProduct)
 //   getBuyTo     (variant|null) => checkout URL
@@ -75,33 +75,43 @@ function useStickyOffset(rootRef) {
 
 const CSS = `
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
-.lx { --lx-top: 0px; isolation: isolate; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Inter", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  font-size: 17px; line-height: 1.47; letter-spacing: -.022em; background: radial-gradient(ellipse at 50% 0%, color-mix(in srgb, var(--lx-accent) 8%, transparent), transparent 44rem), var(--lx-bg); color: var(--lx-fg); -webkit-font-smoothing: antialiased; overflow-x: clip; }
+.lx { --lx-top: 0px; isolation: isolate; font-family: Inter, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-size: 16px; line-height: 1.6; letter-spacing: 0; background:
+    radial-gradient(ellipse at 12% -10%, color-mix(in srgb, var(--lx-accent) 18%, transparent), transparent 28rem),
+    radial-gradient(ellipse at 90% 8%, color-mix(in srgb, #f4c56d 22%, transparent), transparent 22rem),
+    var(--lx-bg); color: var(--lx-fg); -webkit-font-smoothing: antialiased; overflow-x: clip; }
 .lx *, .lx *::before, .lx *::after { box-sizing: border-box; }
 .lx img, .lx video { max-width: 100%; display: block; }
 .lx h1, .lx h2, .lx h3, .lx p, .lx ul { margin: 0; }
 .lx h1, .lx h2 { text-wrap: balance; }
-.lx p, .lx h1, .lx h2, .lx li, .lx dd, .lx dt, .lx summary, .lx b, .lx span { overflow-wrap: anywhere; }
+.lx p, .lx h1, .lx h2, .lx li, .lx dd, .lx dt, .lx summary, .lx b, .lx span { overflow-wrap: break-word; word-break: normal; hyphens: manual; }
 .lx-wrap { width: min(1160px, calc(100% - 40px)); margin: 0 auto; }
 .lx-section { padding: clamp(48px, 7vw, 88px) 0; scroll-margin-top: calc(var(--lx-top) + 96px); }
 .lx-alt { background: var(--lx-alt); }
 
 /* ---------- type ---------- */
-.lx-h1 { font-size: clamp(1.875rem, 3.8vw, 3rem); font-weight: 600; letter-spacing: -.03em; line-height: 1.07; }
-.lx-h2 { font-size: clamp(1.75rem, 3.4vw, 2.5rem); font-weight: 600; letter-spacing: -.025em; line-height: 1.1; margin-bottom: 28px; }
+.lx-h1 { font-size: clamp(1.875rem, 3.8vw, 3rem); font-weight: 700; letter-spacing: -.02em; line-height: 1.15; }
+.lx-h2 { font-size: clamp(1.75rem, 3.4vw, 2.5rem); font-weight: 700; letter-spacing: -.015em; line-height: 1.2; margin-bottom: 28px; }
 .lx-h2 span { color: var(--lx-muted); }
 .lx-lead { font-size: 1.1875rem; color: var(--lx-muted); line-height: 1.42; white-space: pre-line; max-width: 62ch; }
 .lx-eyebrow { display: block; font-size: .8125rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--lx-accent); margin-bottom: 8px; }
 .lx-small { font-size: .8125rem; color: var(--lx-muted); }
 
 /* ---------- bar that sticks under the site header ---------- */
-.lx-nav { position: sticky; top: var(--lx-top); z-index: 40; background: color-mix(in srgb, var(--lx-bg) 88%, transparent); -webkit-backdrop-filter: saturate(160%) blur(18px); backdrop-filter: saturate(160%) blur(18px); border-bottom: 1px solid var(--lx-line); box-shadow: 0 8px 26px color-mix(in srgb, var(--lx-fg) 4%, transparent); }
-.lx-nav-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 52px; }
-.lx-nav-name { font-size: 1.3125rem; font-weight: 600; letter-spacing: -.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.lx-nav { position: sticky; top: var(--lx-top); z-index: 40; background: color-mix(in srgb, var(--lx-bg) 92%, transparent); -webkit-backdrop-filter: saturate(160%) blur(18px); backdrop-filter: saturate(160%) blur(18px); border-bottom: 1px solid var(--lx-line); box-shadow: 0 8px 26px color-mix(in srgb, var(--lx-fg) 4%, transparent); }
+.lx-nav-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 64px; }
+.lx-brand { display: inline-flex; align-items: center; gap: 10px; color: var(--lx-fg); text-decoration: none; font-weight: 800; letter-spacing: .08em; }
+.lx-brand span { display: grid; width: 34px; height: 34px; place-items: center; border-radius: 10px; background: var(--lx-accent); color: var(--lx-on-accent); }
+.lx-nav-name { font-size: 1.05rem; font-weight: 600; letter-spacing: -.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.lx-offer { display: inline-flex; align-items: center; gap: 8px; width: fit-content; margin-bottom: 4px; padding: 6px 12px; border-radius: 999px; background: #123f3a; color: #f4faf8; font-size: .78rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.lx-points { display: grid; gap: 10px; margin: 16px 0 0; padding: 0; list-style: none; }
+.lx-points li { display: flex; gap: 10px; align-items: flex-start; color: var(--lx-fg); font-size: .98rem; line-height: 1.45; }
+.lx-points svg { flex: none; margin-top: 4px; color: var(--lx-accent); }
+.lx-trust { display: flex; flex-wrap: wrap; gap: 10px 16px; margin-top: 18px; color: var(--lx-muted); font-size: .875rem; }
+.lx-trust span { display: inline-flex; align-items: center; gap: 7px; }
 .lx-nav-right { display: flex; align-items: center; gap: 14px; flex: none; }
 .lx-nav-price { font-size: .9375rem; font-weight: 600; white-space: nowrap; }
-.lx-nav-buy { opacity: 0; transform: translateY(-4px); pointer-events: none; transition: opacity .25s, transform .25s; }
-.lx-nav.past .lx-nav-buy { opacity: 1; transform: none; pointer-events: auto; }
+.lx-nav-buy { opacity: 1; }
 .lx-nav-sub { display: none; border-top: 1px solid var(--lx-line); }
 .lx-nav-sub ul { list-style: none; padding: 0; display: flex; justify-content: flex-end; align-items: center; min-height: 44px; font-size: .875rem; }
 .lx-nav-sub li { display: flex; align-items: center; gap: 8px; padding: 0 22px; }
@@ -124,15 +134,28 @@ const CSS = `
 .lx-btn:disabled { opacity: .5; cursor: not-allowed; transform: none; filter: none; }
 
 /* ---------- title + buy ---------- */
-.lx-buy { position: relative; padding: clamp(42px, 7vw, 88px) 0 clamp(52px, 7vw, 92px); background: radial-gradient(ellipse at 78% 24%, color-mix(in srgb, var(--lx-accent) 10%, transparent), transparent 34rem); }
+.lx-buy { position: relative; padding: clamp(22px, 4vw, 40px) 0 clamp(36px, 5vw, 64px); background: radial-gradient(ellipse at 78% 24%, color-mix(in srgb, var(--lx-accent) 10%, transparent), transparent 34rem); }
+.lx-hero { display: grid; gap: 22px; align-items: start; }
+.lx-hero > * { min-width: 0; }
+.lx-hero-copy, .lx-hero-more { display: grid; gap: 12px; }
+.lx-hero-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 6px; }
+.lx-hero-actions .lx-btn { min-width: 180px; }
+.lx-save { font-size: .95rem; font-weight: 700; color: var(--lx-accent); }
+@media (min-width: 960px) {
+  .lx-hero { grid-template-columns: minmax(0, 1.02fr) minmax(320px, .98fr); gap: 18px 48px; align-items: center; }
+  .lx-hero-copy { grid-column: 1; grid-row: 1; }
+  .lx-gallery { grid-column: 2; grid-row: 1 / span 2; }
+  .lx-hero-more { grid-column: 1; grid-row: 2; }
+}
 .lx-top { display: grid; gap: 20px; align-items: start; margin-bottom: clamp(30px, 4vw, 50px); }
 .lx-top > * { min-width: 0; }
 @media (min-width: 960px) { .lx-top { grid-template-columns: minmax(0, 1fr) auto; gap: 40px; } }
 .lx-top > div:first-child { max-width: 760px; }
 .lx-eyebrow { width: fit-content; padding: 7px 12px; border: 1px solid color-mix(in srgb, var(--lx-accent) 22%, transparent); border-radius: 999px; background: color-mix(in srgb, var(--lx-accent) 8%, var(--lx-bg)); }
-.lx-h1 { max-width: 14ch; font-weight: 650; letter-spacing: -.045em; line-height: 1.04; }
-.lx-from { margin-top: 10px; font-size: 1.3125rem; }
-.lx-from b { font-weight: 600; }
+.lx-h1 { max-width: min(18em, 100%); font-weight: 800; letter-spacing: -.03em; line-height: 1.15; }
+.lx-full-title { margin-top: 10px; color: var(--lx-muted); font-size: 1rem; line-height: 1.45; }
+.lx-from { margin-top: 14px; font-size: 1.5rem; }
+.lx-from b { font-weight: 800; }
 .lx-from s { margin: 0 8px 0 10px; color: var(--lx-muted); font-size: 1.0625rem; }
 .lx-from em { font-style: normal; font-weight: 600; color: var(--lx-accent); font-size: 1.0625rem; }
 .lx-top .lx-lead { margin-top: 14px; font-size: 1.0625rem; }
@@ -147,7 +170,7 @@ const CSS = `
 .lx-buy-grid.no-image { grid-template-columns: minmax(0, 1fr); }
 .lx-buy-grid.no-image .lx-config { width: min(100%, 760px); margin: 0 auto; }
 .lx-stage { position: relative; isolation: isolate; background: radial-gradient(ellipse at 50% 30%, color-mix(in srgb, var(--lx-accent) 12%, var(--lx-bg)), var(--lx-alt) 70%); border: 1px solid var(--lx-line); border-radius: 32px; overflow: hidden; box-shadow: 0 28px 80px color-mix(in srgb, var(--lx-fg) 12%, transparent); cursor: zoom-in; }
-.lx-stage img { width: 100%; aspect-ratio: 1 / 1; animation: lx-fade .4s ease; transition: transform .65s cubic-bezier(.2,.7,.2,1); }
+.lx-stage img { width: 100%; aspect-ratio: 1 / 1; max-height: min(58vh, 540px); object-fit: contain; background: #fff; animation: lx-fade .4s ease; transition: transform .65s cubic-bezier(.2,.7,.2,1); }
 @media (hover: hover) and (prefers-reduced-motion: no-preference) { .lx-stage:hover img { transform: scale(1.12); } }
 @keyframes lx-fade { from { opacity: 0; } to { opacity: 1; } }
 .lx-arrow { position: absolute; top: 50%; transform: translateY(-50%); width: 56px; height: 56px; border-radius: 50%; border: 0; display: grid; place-items: center; cursor: pointer;
@@ -157,7 +180,11 @@ const CSS = `
 .lx-arrow.prev { left: 16px; } .lx-arrow.next { right: 16px; }
 .lx-stage-count { position: absolute; right: 18px; bottom: 18px; padding: 7px 12px; border: 1px solid color-mix(in srgb, var(--lx-bg) 45%, transparent); border-radius: 999px;
   background: color-mix(in srgb, var(--lx-bg) 76%, transparent); color: var(--lx-fg); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); font-size: .8125rem; font-weight: 600; }
-@media (max-width: 599px) { .lx-arrow { width: 42px; height: 42px; } }
+@media (max-width: 599px) {
+  .lx-arrow { width: 42px; height: 42px; }
+  .lx-stage img { max-height: 320px; }
+  .lx-hero-actions .lx-btn { width: 100%; }
+}
 .lx-thumbs { display: flex; gap: 10px; margin-top: 14px; overflow-x: auto; padding: 2px 2px 6px; scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--lx-fg) 24%, transparent) transparent; }
 .lx-thumb { flex: 0 0 72px; height: 72px; padding: 0; border: 2px solid transparent; border-radius: 14px; overflow: hidden; background: var(--lx-alt); cursor: pointer; opacity: .7; transition: opacity .2s, border-color .2s, transform .2s, box-shadow .2s; }
 .lx-thumb:hover { opacity: 1; transform: translateY(-2px); }
@@ -200,6 +227,8 @@ const CSS = `
 .lx-card { background: linear-gradient(145deg, color-mix(in srgb, var(--lx-accent) 7%, var(--lx-bg)), var(--lx-alt)); border: 1px solid var(--lx-line); border-radius: 22px; padding: 26px; display: flex; gap: 14px; align-items: flex-start; font-weight: 500; min-width: 0; box-shadow: 0 12px 32px color-mix(in srgb, var(--lx-fg) 4%, transparent); transition: transform .25s ease, box-shadow .25s ease; }
 .lx-card:hover { transform: translateY(-4px); box-shadow: 0 20px 42px color-mix(in srgb, var(--lx-fg) 9%, transparent); }
 .lx-card svg { flex: none; margin-top: 5px; color: var(--lx-accent); }
+.lx-card b { display: block; font-size: 1.02rem; letter-spacing: -.015em; }
+.lx-card span { display: block; margin-top: 4px; color: var(--lx-muted); font-weight: 400; font-size: .95rem; line-height: 1.45; }
 .lx-chapter { display: grid; gap: 36px; align-items: center; }
 .lx-chapter > * { min-width: 0; }
 .lx-chapter img { width: 100%; border: 1px solid var(--lx-line); border-radius: 28px; box-shadow: 0 24px 64px color-mix(in srgb, var(--lx-fg) 12%, transparent); }
@@ -282,7 +311,7 @@ const CSS = `
 }
 `;
 
-export default function LandingPageRenderer({ page, product, getBuyTo, ratingSlot, reviewsSlot }) {
+export default function LandingPageRenderer({ page, product, getBuyTo, onBuy, ratingSlot, reviewsSlot }) {
   const rootRef = useRef(null);
   const navRef = useRef(null);
   const titleRef = useRef(null);
@@ -294,7 +323,18 @@ export default function LandingPageRenderer({ page, product, getBuyTo, ratingSlo
 
   const hero = page.slides[0];
   const chapters = page.slides.slice(1);
-  const name = clip(product?.name || hero?.title || page.title);
+  const name = product?.name || hero?.title || page.title;
+  const nameParts = String(name).split("|").map((part) => part.trim()).filter(Boolean);
+  const headline = nameParts[0] || name;
+  const subhead = nameParts.slice(1).join(" · ");
+  const leadLines = descriptionLines(hero?.description || page.description)
+    .filter((line) => (/\s/.test(line) || line.length < 70) && !/^short bullet points$/i.test(line));
+  const leadPoints = leadLines.slice(0, 5);
+  const splitBenefit = (line) => {
+    const cut = line.indexOf(":");
+    if (cut > 8 && cut < 52) return { title: line.slice(0, cut).trim(), body: line.slice(cut + 1).trim() };
+    return { title: line, body: "" };
+  };
 
   // ----- options (colour / size / pack / style) -----
   const variants = useMemo(() => product?.variants ?? [], [product]);
@@ -414,6 +454,8 @@ export default function LandingPageRenderer({ page, product, getBuyTo, ratingSlo
   const buyButton = (className = "") =>
     soldOut ? (
       <button type="button" className={`lx-btn ${className}`} disabled>Out of stock</button>
+    ) : onBuy ? (
+      <button type="button" className={`lx-btn ${className}`} onClick={() => onBuy(current)}><FaShoppingBag /> {buyLabel}</button>
     ) : (
       <Link className={`lx-btn ${className}`} to={buyTo}><FaShoppingBag /> {buyLabel}</Link>
     );
@@ -459,7 +501,11 @@ export default function LandingPageRenderer({ page, product, getBuyTo, ratingSlo
       {/* ---------- bar: stays in the page and sticks under the site header ---------- */}
       <header className={`lx-nav${past ? " past" : ""}`} ref={navRef}>
         <div className="lx-wrap lx-nav-row">
-          <span className="lx-nav-name">{name}</span>
+          <Link to="/" className="lx-brand" aria-label={`${storeDetails.brand} home`}>
+            <span><FaShieldAlt aria-hidden="true" /></span>
+            {storeDetails.brand}
+          </Link>
+          <span className="lx-nav-name">{headline}</span>
           <div className="lx-nav-right">
             {price > 0 && <span className="lx-nav-price">{money(price)}</span>}
             <span className="lx-nav-buy">{buyButton("sm")}</span>
@@ -483,41 +529,36 @@ export default function LandingPageRenderer({ page, product, getBuyTo, ratingSlo
         {/* ---------- title, photos, options, price ---------- */}
         <section className="lx-buy" id="overview">
           <div className="lx-wrap">
-            <div className="lx-top">
-              <div>
-                {hero?.eyebrow && <span className="lx-eyebrow">{clip(hero.eyebrow, 40)}</span>}
-                <h1 className="lx-h1" ref={titleRef}>{clip(hero?.title || page.title)}</h1>
+            <div className={`lx-hero${stageImage ? "" : " no-image"}`}>
+              <div className="lx-hero-copy">
+                {off > 0 ? <span className="lx-offer">Limited offer · {off}% off</span> : hero?.eyebrow && <span className="lx-eyebrow">{hero.eyebrow}</span>}
+                <h1 className="lx-h1" ref={titleRef}>{headline}</h1>
+                {(subhead || name !== headline) && <p className="lx-full-title">{subhead || name}</p>}
                 {price > 0 && (
                   <p className="lx-from">
                     <b>{money(price)}</b>{mrp > 0 && <s>{money(mrp)}</s>}{off > 0 && <em>{off}% off</em>}
                   </p>
                 )}
-                {(hero?.description || page.description) && <p className="lx-lead">{hero?.description || page.description}</p>}
-                {ratingSlot && <div style={{ marginTop: 12 }}>{ratingSlot}</div>}
-              </div>
-              {(off > 0 || hasFaqs) && (
-                <div className="lx-pills">
-                  {off > 0 && <span className="lx-pill">Save {off}% on MRP</span>}
-                  {hasFaqs && <a className="lx-pill" href="#faq">Questions? Read the FAQ</a>}
+                <div className="lx-hero-actions">
+                  {buyButton()}
+                  {off > 0 && mrp > 0 && <span className="lx-save">You save {money(mrp - price)}</span>}
                 </div>
-              )}
-            </div>
+                {ratingSlot}
+                <p className="lx-small">{soldOut ? "This option is currently out of stock." : price > 0 ? "Inclusive of all taxes. Cash on delivery available." : ""}</p>
+              </div>
 
-            <div className={`lx-buy-grid${stageImage ? "" : " no-image"}`}>
               {stageImage && <div className="lx-gallery">
-                {stageImage && (
-                  <div className="lx-stage">
-                    <img key={stageImage} src={stageImage} alt={`${name} photo ${imageIndex + 1}`}
-                      draggable="false" style={{ objectFit: current?.images?.length ? "contain" : hero?.imageFit || "cover" }} />
-                    {images.length > 1 && (
-                      <>
-                        <button type="button" className="lx-arrow prev" aria-label="Previous photo" onClick={() => step(-1)}><FaChevronLeft /></button>
-                        <button type="button" className="lx-arrow next" aria-label="Next photo" onClick={() => step(1)}><FaChevronRight /></button>
-                        <span className="lx-stage-count" aria-live="polite">{imageIndex + 1} / {images.length}</span>
-                      </>
-                    )}
-                  </div>
-                )}
+                <div className="lx-stage">
+                  <img key={stageImage} src={stageImage} alt={`${name} photo ${imageIndex + 1}`}
+                    draggable="false" style={{ objectFit: current?.images?.length ? "contain" : hero?.imageFit || "contain" }} />
+                  {images.length > 1 && (
+                    <>
+                      <button type="button" className="lx-arrow prev" aria-label="Previous photo" onClick={() => step(-1)}><FaChevronLeft /></button>
+                      <button type="button" className="lx-arrow next" aria-label="Next photo" onClick={() => step(1)}><FaChevronRight /></button>
+                      <span className="lx-stage-count" aria-live="polite">{imageIndex + 1} / {images.length}</span>
+                    </>
+                  )}
+                </div>
                 {images.length > 1 && (
                   <div className="lx-thumbs">
                     {images.map((url, i) => (
@@ -529,34 +570,33 @@ export default function LandingPageRenderer({ page, product, getBuyTo, ratingSlo
                 )}
               </div>}
 
-              <div className="lx-config">
-                {usable && axes.map((axis, i) => renderGroup(axis, i))}
+              <div className="lx-hero-more">
+                {leadPoints.length > 0 && (
+                  <ul className="lx-points">
+                    {leadPoints.map((point) => <li key={point}><FaCheck aria-hidden="true" /><span>{point}</span></li>)}
+                  </ul>
+                )}
+                <div className="lx-trust">
+                  <span><FaTruck aria-hidden="true" /> Tracked delivery</span>
+                  <span><FaShieldAlt aria-hidden="true" /> GST invoice</span>
+                  <span><FaUndoAlt aria-hidden="true" /> 7-day support</span>
+                </div>
+                {hasFaqs && <a className="lx-pill" href="#faq">Questions? Read the FAQ</a>}
+              </div>
+            </div>
 
+            {(usable || product?.comboItems?.length > 0) && (
+              <div className="lx-config" style={{ marginTop: 28 }}>
+                {usable && axes.map((axis, i) => renderGroup(axis, i))}
                 {product?.comboItems?.length > 0 && (
                   <div className="lx-box">
                     <b>What is included</b>
                     <ul>{product.comboItems.map((c, i) => <li key={`${c.name}-${i}`}>{c.quantity > 1 ? `${c.quantity} × ` : ""}{c.name}</li>)}</ul>
                   </div>
                 )}
-
-                <div>
-                  {buyButton("block")}
-                  {current?.sku && <p className="lx-small" style={{ marginTop: 10, textAlign: "center" }}>SKU {current.sku}</p>}
-                  <p className="lx-small" style={{ marginTop: 6, textAlign: "center" }}>
-                    {soldOut ? "This option is currently out of stock." : price > 0 ? "MRP, inclusive of all taxes." : ""}
-                  </p>
-                </div>
-
-                {page.badges.length > 0 && (
-                  <ul className="lx-perks">
-                    {page.badges.slice(0, 4).map((b, i) => {
-                      const Icon = BADGE_ICONS[i % BADGE_ICONS.length];
-                      return <li key={`${b.title}-${i}`}><Icon aria-hidden="true" />{b.title}</li>;
-                    })}
-                  </ul>
-                )}
+                {buyButton("block")}
               </div>
-            </div>
+            )}
           </div>
         </section>
 
@@ -573,9 +613,15 @@ export default function LandingPageRenderer({ page, product, getBuyTo, ratingSlo
             <div className="lx-wrap">
               <Heading a="Highlights." b="What makes it special." />
               <div className="lx-grid">
-                {page.highlights.map((item, i) => (
-                  <div className="lx-card" key={`${item}-${i}`} data-reveal><FaCheck aria-hidden="true" /><span>{item}</span></div>
-                ))}
+                {page.highlights.map((item, i) => {
+                  const benefit = splitBenefit(item);
+                  return (
+                    <div className="lx-card" key={`${item}-${i}`} data-reveal>
+                      <FaCheck aria-hidden="true" />
+                      <div><b>{benefit.title}</b>{benefit.body && <span>{benefit.body}</span>}</div>
+                    </div>
+                  );
+                })}
               </div>
             </div>
           </section>
@@ -587,8 +633,8 @@ export default function LandingPageRenderer({ page, product, getBuyTo, ratingSlo
             <div className="lx-wrap">
               <div className={`lx-chapter${i % 2 === 0 ? "" : " rev"}`}>
                 <div data-reveal>
-                  {slide.eyebrow && <span className="lx-eyebrow">{clip(slide.eyebrow, 40)}</span>}
-                  <h2 className="lx-h2">{clip(slide.title)}</h2>
+                  {slide.eyebrow && <span className="lx-eyebrow">{slide.eyebrow}</span>}
+                  <h2 className="lx-h2">{slide.title}</h2>
                   {slide.description && <p>{slide.description}</p>}
                 </div>
                 {slide.imageUrl && (
@@ -635,7 +681,7 @@ export default function LandingPageRenderer({ page, product, getBuyTo, ratingSlo
             <div className="lx-wrap">
               <div className={`lx-chapter${i % 2 === 0 ? "" : " rev"}`}>
                 <div data-reveal>
-                  <h2 className="lx-h2">{clip(feature.title)}</h2>
+                  <h2 className="lx-h2">{feature.title}</h2>
                   {feature.content && <p>{feature.content}</p>}
                 </div>
                 {feature.imageUrl && (
@@ -739,7 +785,7 @@ export default function LandingPageRenderer({ page, product, getBuyTo, ratingSlo
             <p>Product images are for illustration. Colours may vary slightly by screen.</p>
           </div>
           <div className="lx-foot-links">
-            <span>© {new Date().getFullYear()} {storeDetails.brand} · {name}</span>
+            <span>© {new Date().getFullYear()} {storeDetails.brand} · Developed by Ekoracart</span>
             <span>
               <Link to="/products"><FaBoxOpen aria-hidden="true" /> Shop all products</Link>
               <Link to="/terms-and-conditions"><FaFileAlt aria-hidden="true" /> Terms and conditions</Link>
@@ -751,7 +797,7 @@ export default function LandingPageRenderer({ page, product, getBuyTo, ratingSlo
 
       {/* mobile buy bar */}
       <div className={`lx-mbar${past ? " on" : ""}`} aria-hidden={!past}>
-        <div><b>{name}</b>{price > 0 && <span>{money(price)}</span>}</div>
+        <div><b>{headline}</b>{price > 0 && <span>{money(price)}</span>}</div>
         {buyButton("sm")}
       </div>
     </div>

@@ -5,6 +5,7 @@
 // existing `Sections` list, one entry per item: { Type, Title, Content, ImageUrl }.
 // Entries without a Type are read as "feature", so pages saved before this change still open.
 import { getProductStock } from "../../../services/productStock";
+import { resolveProductImageUrl } from "../../../services/productService";
 
 export const getValue = (item, ...keys) => {
   for (const key of keys) {
@@ -471,4 +472,82 @@ export function normalizePublic(raw) {
   }));
 
   return { page: mapPageFromApi(raw), ratings, reviews };
+}
+
+const wordsOf = (value) =>
+  String(value || "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .split(" ")
+    .filter((word) => word.length > 2);
+
+export function matchCatalogueProduct(page, products) {
+  const pageWords = new Set(wordsOf(`${page?.slug} ${page?.title} ${page?.description}`));
+  let best = null;
+  let bestScore = 0;
+  for (const product of products || []) {
+    const score = wordsOf(`${product.name || product.productName || ""} ${product.size || ""} ${product.subCategory || ""}`)
+      .filter((word) => pageWords.has(word)).length;
+    if (score > bestScore) {
+      best = product;
+      bestScore = score;
+    }
+  }
+  return bestScore >= 2 ? best : null;
+}
+
+export function descriptionLines(text) {
+  return String(text || "")
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+}
+
+const resolveMediaList = (urls) =>
+  [...new Set((urls || []).map((url) => resolveProductImageUrl(url)).filter(Boolean))];
+
+export function hydrateCampaignPage(page, product) {
+  if (!page) return page;
+  const images = resolveMediaList([
+    ...(page.gallery || []),
+    page.slides?.[0]?.imageUrl,
+    ...(product?.imageUrls || []),
+    product?.image,
+    product?.imageurl,
+  ]);
+  const lines = descriptionLines(page.description).filter((line) => /\s/.test(line) || line.length < 70);
+  const highlights = page.highlights?.length
+    ? page.highlights
+    : product?.bullets?.length
+      ? product.bullets
+      : lines;
+  const specs = page.specs?.length ? page.specs : product?.specs || [];
+  const badges = page.badges?.length ? page.badges : defaultBadges();
+  const sourceSlides = page.slides?.length ? page.slides : [blankSlide()];
+  const slides = sourceSlides.map((slide, index) => ({
+    ...slide,
+    eyebrow: slide.eyebrow || product?.brand || "EMYRA",
+    title: slide.title || product?.name || page.title,
+    description: slide.description || (index === 0 ? (lines.length > 1 ? lines.join("\n") : product?.shortDescription || lines[0] || page.description) : slide.description),
+    imageUrl: resolveProductImageUrl(slide.imageUrl) || images[0] || "",
+    imageAlt: slide.imageAlt || product?.name || page.title,
+    imageFit: resolveProductImageUrl(slide.imageUrl) ? slide.imageFit || "cover" : "contain",
+    buttonLabel: slide.buttonLabel || "Buy now",
+  }));
+
+  return {
+    ...page,
+    productId: product?.id || page.productId || "",
+    buttonColor: !page.buttonColor || String(page.buttonColor).toLowerCase() === "#0071e3" ? "#08756d" : page.buttonColor,
+    slides,
+    gallery: images,
+    highlights,
+    specs,
+    badges,
+    features: (page.features || []).map((feature) => ({
+      ...feature,
+      imageUrl: resolveProductImageUrl(feature.imageUrl),
+    })),
+    videoUrl: resolveProductImageUrl(page.videoUrl) || page.videoUrl || "",
+  };
 }

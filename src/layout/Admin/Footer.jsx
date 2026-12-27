@@ -4,7 +4,7 @@ function Footer() {
 
     <footer className="footer">
 
-      © 2026 Digital Commerce Agent
+      © {new Date().getFullYear()} EMYRA · Developed by Ekoracart
 
     </footer>
   );

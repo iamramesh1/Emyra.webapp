@@ -28,7 +28,7 @@ const WebsiteLayout = () => {
   return (
     <div className="website-wrapper">
 
-      <WebsiteHeader />
+      {!isLandingPage && <WebsiteHeader />}
 
       <main className="website-main">
         <Outlet />

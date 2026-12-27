@@ -2,6 +2,8 @@ const API_ENDPOINTS = {
 
   AUTH: {
     LOGIN: "/Auth/Login",
+    LOGIN_REQUEST_OTP: "/Auth/LoginRequestOtp",
+    LOGIN_VERIFY_OTP: "/Auth/LoginVerifyOtp",
     SIGNUP_REQUEST_OTP: "/Auth/SignupRequestOtp",
     SIGNUP_VERIFY_OTP: "/Auth/VerifyOtp",
     PASSWORD_RESET_REQUEST_OTP: "/Auth/ForgotPasswordRequestOtp",

@@ -38,6 +38,9 @@ const orderService = {
     unwrap(await api.put(`${ORDERS_BASE}/dispatch/${id}`, null, { params: { location } })),
 
   deliverOrder: async (id) => unwrap(await api.put(`${ORDERS_BASE}/deliver/${id}`)),
+
+  downloadInvoice: async (id) =>
+    api.get(`${ORDERS_BASE}/${id}/invoice`, { responseType: "blob" }),
 };
 
 export default orderService;

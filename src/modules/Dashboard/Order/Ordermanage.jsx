@@ -108,7 +108,8 @@ function canCancelOrder(status) {
 }
 
 function canDownloadInvoice(status) {
-  return ["confirmed", "approved", "dispatched", "delivered"].includes(String(status || "").trim().toLowerCase());
+  return ["confirmed", "approved", "processing", "shipped", "dispatched", "outfordelivery", "delivered"]
+    .includes(String(status || "").replace(/[\s_-]/g, "").trim().toLowerCase());
 }
 
 function formatIntegrationResult(value) {
@@ -414,7 +415,8 @@ function OrderDetailModal({ orderId, onClose, onChanged, onDownloadInvoice, down
       notify("Select a delivery partner first.", "error");
       return;
     }
-    if (shipment) {
+    const shipmentStatus = String(shipment?.status || "").toLowerCase();
+    if (shipment && shipmentStatus !== "failed" && shipmentStatus !== "cancelled") {
       notify("This order already has a shipment.", "error");
       return;
     }
@@ -660,11 +662,11 @@ function OrderDetailModal({ orderId, onClose, onChanged, onDownloadInvoice, down
                   <button
                     type="button"
                     onClick={handleCreateShipment}
-                    disabled={loadingPartners || loadingShipment || creatingShipment || Boolean(shipment) || !selectedPartnerId}
+                    disabled={loadingPartners || loadingShipment || creatingShipment || (Boolean(shipment) && !["failed", "cancelled"].includes(String(shipment.status || "").toLowerCase())) || !selectedPartnerId}
                     style={{ ...primaryButtonStyle, whiteSpace: "nowrap" }}
                   >
                     {creatingShipment ? <FaSpinner className="spin" /> : <FaTruck />}
-                    {creatingShipment ? "Creating..." : shipment ? "Shipment Created" : "Create Shipment"}
+                    {creatingShipment ? "Creating..." : shipment && !["failed", "cancelled"].includes(String(shipment.status || "").toLowerCase()) ? "Shipment Created" : "Create Shipment"}
                   </button>
                 </div>
                 {partnerError && <p role="alert" style={{ margin: 0, color: "#f87171", fontSize: 12 }}>{partnerError}</p>}
@@ -692,6 +694,9 @@ function OrderDetailModal({ orderId, onClose, onChanged, onDownloadInvoice, down
                           <span>AWB: <strong style={{ color: "var(--text)" }}>{shipment.awb || "Not assigned"}</strong></span>
                           <span>Created: <strong style={{ color: "var(--text)" }}>{formatDate(shipment.createdOn)}</strong></span>
                         </div>
+                        {shipment.failureReason && (
+                          <p role="alert" style={{ margin: "10px 0 0", color: "#f87171", fontSize: 13 }}>{shipment.failureReason}</p>
+                        )}
                       </div>
                       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                         <button type="button" onClick={handleReconcileShipment} disabled={Boolean(shipmentAction)} style={secondaryButtonStyle}>

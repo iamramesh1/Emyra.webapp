@@ -54,6 +54,7 @@ export function mapShipment(s) {
     codAmount: s.CODAmount ?? s.codAmount ?? 0,
     createdOn: s.CreatedOn ?? s.createdOn,
     modifiedOn: s.ModifiedOn ?? s.modifiedOn,
+    failureReason: s.FailureReason ?? s.failureReason ?? "",
   };
 }
 

@@ -1,0 +1,108 @@
+.otp-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(12, 28, 25, 0.55);
+}
+
+.otp-dialog {
+  position: relative;
+  width: min(100%, 420px);
+  padding: 28px 24px 24px;
+  border-radius: 16px;
+  background: #fff;
+  color: #17332f;
+  box-shadow: 0 24px 60px rgba(10, 30, 26, 0.22);
+}
+
+.otp-close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 50%;
+  background: #eef4f1;
+  color: #17332f;
+  cursor: pointer;
+}
+
+.otp-kicker {
+  margin: 0 0 6px;
+  color: #08756d;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.otp-dialog h2 {
+  margin: 0 0 8px;
+  font-family: Inter, "Segoe UI", sans-serif;
+  font-size: 24px;
+  letter-spacing: -0.03em;
+}
+
+.otp-copy {
+  margin: 0 0 18px;
+  color: #5d726c;
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.otp-dialog form {
+  display: grid;
+  gap: 10px;
+}
+
+.otp-dialog label {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.otp-dialog input {
+  min-height: 46px;
+  padding: 10px 12px;
+  border: 1px solid #d5e1db;
+  border-radius: 10px;
+  font: inherit;
+}
+
+.otp-dialog button[type="submit"] {
+  min-height: 46px;
+  border: 0;
+  border-radius: 10px;
+  background: #08756d;
+  color: #fff;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.otp-dialog button:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.otp-link {
+  border: 0;
+  background: none;
+  color: #08756d;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.otp-error { margin: 0; color: #b42318; font-size: 13px; }
+.otp-beta {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #fff4d6;
+  color: #694d16;
+  font-size: 13px;
+}
