@@ -40,17 +40,17 @@ const env = {
   AGENT_API_URL:
     import.meta.env.VITE_AGENT_API_URL ||
 
-    "https://localhost:7254/api",
+    "https://cbinitin-002-site3.gtempurl.com/api",
 
   USER_API_URL:
     import.meta.env.VITE_USER_API_URL ||
 
-    "https://localhost:7254/api",
+    "https://cbinitin-002-site3.gtempurl.com/api",
 
   DIGITAL_API_URL:
     import.meta.env.VITE_DIGITAL_API_URL ||
 
-    "https://localhost:7254/api",
+    "https://cbinitin-002-site3.gtempurl.com/api",
 
   MEDIA_BASE_URL:
     import.meta.env.VITE_MEDIA_BASE_URL ||
