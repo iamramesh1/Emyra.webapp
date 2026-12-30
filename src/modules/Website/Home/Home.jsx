@@ -7,7 +7,7 @@ import productService, { getProductCategories, resolveProductImageUrl } from "..
 import cartService from "../../../services/cartService";
 import { categoryUrl, productUrl } from "../../../services/productUrl";
 import MobileOtpLogin from "../../Auth/MobileOtpLogin";
-import { isLoggedIn } from "../../../config/otp";
+import { cleanStorefrontCopy, isLoggedIn } from "../../../config/otp";
 import { showError, showSuccess } from "../../../shared/utils/alert";
 const PERKS = [
   { icon: "01", bg: "#e8f1ef", color: "#08756d", title: "Manufacturer & wholesaler", desc: "A focused range of appliance protection products." },
@@ -60,9 +60,9 @@ const shortCopy = (value, fallback, limit = 180) => {
 };
 
 const productDescription = (product) => {
-  const description = product?.longDescription;
-  return typeof description === "string" && description.trim().length <= 180
-    ? description.trim()
+  const description = cleanStorefrontCopy(product?.longDescription);
+  return description && description.length <= 180
+    ? description
     : "Thoughtful protection for the appliances you use every day.";
 };
 
@@ -768,8 +768,8 @@ const Home = () => {
             <p className="b2b-info-label">FOR YOUR BUSINESS</p>
             <h2 className="b2b-info-title">A dependable cover range for your customers.</h2>
             <p className="b2b-info-desc">
-              AK Trader Center is a manufacturer and wholesaler of appliance
-              covers. Tell us which products and quantities you are looking for.
+              EMYRA manufactures and wholesales appliance covers. Tell us which
+              products and quantities you are looking for.
             </p>
             <div className="b2b-perks">
               {PERKS.map((perk) => (

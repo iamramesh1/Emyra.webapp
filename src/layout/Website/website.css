@@ -631,7 +631,7 @@
   position: relative;
   isolation: isolate;
   overflow: hidden;
-  margin-top: 80px;
+  margin-top: 0;
   padding: 68px 48px 24px;
   color: #f7fbf9;
   background:
@@ -830,7 +830,7 @@
   .catalog-filter-group legend { grid-column: 1 / -1; }
   .product-detail-gallery { min-height: 280px; }
   .product-detail-main-image { max-height: 280px; }
-  .website-footer { margin-top: 56px; padding: 42px 20px 20px; }
+  .website-footer { margin-top: 0; padding: 42px 20px 20px; }
   .footer-grid { grid-template-columns: 1fr 1fr; gap: 30px 18px; padding-bottom: 32px; }
   .footer-brand { grid-column: 1 / -1; }
   .footer-col h4 { margin-bottom: 14px; }

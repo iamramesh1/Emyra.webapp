@@ -1,6 +1,7 @@
 // src/modules/Website/ProductDetails/productDetailsModel.js
 // Pure functions for the product page (no React). Easy to test and to reuse.
 import { getProductStock } from "./productStock";
+import { cleanStorefrontCopy } from "../config/otp";
 
 export const pick = (obj, ...keys) => {
   for (const key of keys) if (obj?.[key] !== undefined && obj?.[key] !== null) return obj[key];
@@ -80,9 +81,12 @@ export function normalizePublic(raw) {
     parentSubCategory: text(pick(raw, "parentSubCategory", "ParentSubCategory")),
     subCategory: text(pick(raw, "subCategory", "SubCategory")),
     tags: text(pick(raw, "tags", "Tags")),
-    shortDescription: text(pick(raw, "shortDescription", "ShortDescription")),
-    longDescription: text(pick(raw, "longDescription", "LongDescription")),
-    bullets: list(pick(raw, "bulletPoints", "BulletPoints")).map(text).filter(Boolean),
+    shortDescription: cleanStorefrontCopy(text(pick(raw, "shortDescription", "ShortDescription"))),
+    longDescription: cleanStorefrontCopy(
+      text(pick(raw, "longDescription", "LongDescription")),
+      "This appliance cover is made for everyday protection at home and in the workplace."
+    ),
+    bullets: list(pick(raw, "bulletPoints", "BulletPoints")).map((item) => cleanStorefrontCopy(text(item))).filter(Boolean),
     price: Number(pick(raw, "price", "Price")) || 0,
     mrp: Number(pick(raw, "mrp", "MRP", "Mrp")) || 0,
     stock: getProductStock(raw),
@@ -158,8 +162,11 @@ export function fromLegacy(p) {
     parentSubCategory: "",
     subCategory: text(pick(p, "subCategory", "SubCategory")),
     tags: text(pick(p, "tags", "Tags")),
-    shortDescription: text(pick(p, "shortDescription", "ShortDescription")),
-    longDescription: text(pick(p, "longDescription", "LongDescription", "description")),
+    shortDescription: cleanStorefrontCopy(text(pick(p, "shortDescription", "ShortDescription"))),
+    longDescription: cleanStorefrontCopy(
+      text(pick(p, "longDescription", "LongDescription", "description")),
+      "This appliance cover is made for everyday protection at home and in the workplace."
+    ),
     bullets: [],
     price: Number(pick(p, "price", "Price")) || 0,
     mrp: Number(pick(p, "mrp", "MRP")) || 0,

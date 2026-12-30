@@ -21,11 +21,19 @@ const asList = (p) => {
 
 export function errMsg(err, fallback = "Something went wrong.") {
   const d = err?.response?.data;
-  if (typeof d === "string" && d) return d;
+  if (typeof d === "string" && d) return explainDeliveryError(d);
   const firstValidation = d?.errors && Object.values(d.errors).flat()[0];
   const fromApi = d?.error || d?.message || d?.Message || firstValidation || d?.title;
-  if (fromApi) return fromApi;
+  if (fromApi) return explainDeliveryError(fromApi);
   return err?.response ? fallback : err?.message || fallback;
+}
+
+export function explainDeliveryError(message) {
+  const text = String(message || "");
+  if (/shipment list contains no data/i.test(text)) {
+    return `${text} Delhivery returns this when the shipment client name does not exactly match the registered Delhivery client name. Check the delivery partner client name, including spelling, spacing, and punctuation, then create the shipment again.`;
+  }
+  return text;
 }
 
 export function mapPartner(p) {

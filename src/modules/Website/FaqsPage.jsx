@@ -29,7 +29,7 @@ export default function FaqsPage() {
           </details>
         ))}
       </div>
-      <p style={{ marginTop: 28 }}><Link to="/">Return to the store</Link></p>
+      <p style={{ marginTop: 28 }}><Link to="/" style={{ color: "var(--accent)", fontWeight: 700 }}>Return to the store</Link></p>
     </main>
   );
 }
