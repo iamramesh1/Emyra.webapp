@@ -419,7 +419,7 @@ const ProductDetails = () => {
           <div className="pdp-seller-details">
             {product.trader && <p><span>Seller</span>{product.trader}</p>}
             {product.specs.manufacturer && <p><span>Manufacturer</span>{product.specs.manufacturer}</p>}
-            <p><span>Product ID</span><code>{product.id || id}</code></p>
+            {product.sku && <p><span>SKU</span>{product.sku}</p>}
           </div>
           <button className="pdp-quote-link" type="button" onClick={() => setQuoteProductId(product.id)}>Need a bulk price? Request a quote</button>
         </aside>
@@ -452,7 +452,6 @@ const ProductDetails = () => {
           {infoRows.length > 0 && (
             <dl className="pdp-spec-grid">
               {infoRows.map(([label, value]) => <div className="pdp-spec" key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
-              <div className="pdp-spec"><dt>Product ID</dt><dd><code>{product.id || id}</code></dd></div>
             </dl>
           )}
           {product.bullets.length > 0 && (

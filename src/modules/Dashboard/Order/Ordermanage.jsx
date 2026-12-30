@@ -18,7 +18,7 @@ import {
 import axios from "axios";
 import env from "../../../config/env";
 import orderService from "../../../services/orderService";
-import deliveryService, { errMsg } from "../../../services/deliveryService";
+import deliveryService, { errMsg, explainDeliveryError } from "../../../services/deliveryService";
 
 // ==========================================
 // CONFIG / API CLIENT
@@ -695,7 +695,7 @@ function OrderDetailModal({ orderId, onClose, onChanged, onDownloadInvoice, down
                           <span>Created: <strong style={{ color: "var(--text)" }}>{formatDate(shipment.createdOn)}</strong></span>
                         </div>
                         {shipment.failureReason && (
-                          <p role="alert" style={{ margin: "10px 0 0", color: "#f87171", fontSize: 13 }}>{shipment.failureReason}</p>
+                          <p role="alert" style={{ margin: "10px 0 0", color: "#f87171", fontSize: 13 }}>{explainDeliveryError(shipment.failureReason)}</p>
                         )}
                       </div>
                       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>

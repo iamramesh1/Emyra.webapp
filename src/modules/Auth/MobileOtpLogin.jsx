@@ -1,27 +1,25 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useDispatch } from "react-redux";
 import { FaTimes } from "react-icons/fa";
 import authService from "./authservice";
 import { loginSuccess } from "./authSlice";
 import cartService from "../../services/cartService";
-import { BETA_OTP, isBetaOtp, isValidMobile, normalizeMobile } from "../../config/otp";
+import { betaChallenge, isValidEmail, isValidMobile, normalizeMobile } from "../../config/otp";
 import "./mobileOtpLogin.css";
 
 const challengeIdOf = (result) => result?.challengeId ?? result?.ChallengeId;
-const otpOf = (result) => result?.otp ?? result?.Otp;
-const betaOf = (result) => result?.isBeta ?? result?.IsBeta ?? isBetaOtp();
 
 export default function MobileOtpLogin({ open, title = "Login to continue", onClose, onSuccess }) {
   const dispatch = useDispatch();
   const [mobile, setMobile] = useState("");
+  const [email, setEmail] = useState("");
   const [otp, setOtp] = useState("");
   const [challengeId, setChallengeId] = useState("");
   const [step, setStep] = useState("mobile");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [betaHint, setBetaHint] = useState("");
-
-  if (!open) return null;
+  const [liveHint, setLiveHint] = useState("");
 
   const resetAndClose = () => {
     if (busy) return;
@@ -30,8 +28,28 @@ export default function MobileOtpLogin({ open, title = "Login to continue", onCl
     setChallengeId("");
     setError("");
     setBetaHint("");
+    setLiveHint("");
     onClose?.();
   };
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const onKey = (event) => {
+      if (event.key === "Escape" && !busy) {
+        setStep("mobile");
+        setOtp("");
+        setChallengeId("");
+        setError("");
+        setBetaHint("");
+        setLiveHint("");
+        onClose?.();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, busy, onClose]);
+
+  if (!open) return null;
 
   const sendOtp = async (event) => {
     event.preventDefault();
@@ -39,18 +57,25 @@ export default function MobileOtpLogin({ open, title = "Login to continue", onCl
       setError("Enter a valid 10-digit mobile number.");
       return;
     }
+    if (!isValidEmail(email)) {
+      setError("Enter a valid email address, or leave email blank.");
+      return;
+    }
     setBusy(true);
     setError("");
     try {
-      const result = await authService.requestLoginOtp({ mobileNumber: normalizeMobile(mobile) });
+      const payload = { mobileNumber: normalizeMobile(mobile) };
+      if (email.trim()) payload.email = email.trim().toLowerCase();
+      const result = await authService.requestLoginOtp(payload);
       const id = challengeIdOf(result);
       if (!id) throw new Error("The login API did not return a verification challenge.");
       setChallengeId(id);
       setStep("otp");
-      const showBeta = betaOf(result);
-      const betaCode = otpOf(result) || (showBeta ? BETA_OTP : "");
-      setBetaHint(showBeta && betaCode ? betaCode : "");
-      if (showBeta && betaCode) setOtp(betaCode);
+      const beta = betaChallenge(result);
+      setBetaHint(beta.code);
+      setLiveHint(beta.showBeta ? "" : `OTP sent to +91 ${normalizeMobile(mobile)}. Enter the 6-digit code to continue.`);
+      if (beta.code) setOtp(beta.code);
+      else setOtp("");
     } catch (err) {
       setError(err.response?.data?.message || err.message || "Unable to send OTP.");
     } finally {
@@ -103,6 +128,15 @@ export default function MobileOtpLogin({ open, title = "Login to continue", onCl
               value={mobile}
               onChange={(event) => setMobile(event.target.value)}
             />
+            <label htmlFor="otp-email">Email (optional)</label>
+            <input
+              id="otp-email"
+              type="email"
+              autoComplete="email"
+              placeholder="Optional email for an OTP copy"
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+            />
             {error && <p className="otp-error" role="alert">{error}</p>}
             <button type="submit" disabled={busy}>{busy ? "Sending OTP…" : "Get OTP"}</button>
           </form>
@@ -120,6 +154,10 @@ export default function MobileOtpLogin({ open, title = "Login to continue", onCl
             />
             {betaHint && (
               <p className="otp-beta" role="status">Beta OTP: <strong>{betaHint}</strong></p>
+            )}
+            {liveHint && <p className="otp-live" role="status">{liveHint}</p>}
+            {email.trim() && (
+              <p className="otp-live" role="status">Email entered: {email.trim()}. An OTP copy is sent to this address when email delivery is available.</p>
             )}
             {error && <p className="otp-error" role="alert">{error}</p>}
             <button type="submit" disabled={busy}>{busy ? "Verifying…" : "Verify and continue"}</button>

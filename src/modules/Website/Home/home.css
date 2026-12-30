@@ -1851,6 +1851,15 @@
   background: #f4f6f8;
 }
 
+.website-wrapper,
+.website-wrapper p,
+.website-wrapper button,
+.website-wrapper input,
+.website-wrapper select,
+.website-wrapper textarea {
+  font-family: Inter, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+}
+
 .home-promo-bar {
   padding: 9px 16px;
   color: #fff;

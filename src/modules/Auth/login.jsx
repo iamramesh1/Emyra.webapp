@@ -18,7 +18,7 @@ import authService from "./authservice";
 import { loginSuccess } from "./authSlice";
 import cartService from "../../services/cartService";
 import storeDetails from "../../config/storeDetails";
-import { BETA_OTP, isBetaOtp, isValidMobile, normalizeMobile } from "../../config/otp";
+import { betaChallenge, isValidMobile, normalizeMobile } from "../../config/otp";
 
 const STAFF_ROLES = ["Admin", "SuperAdmin", "Super Admin", "Manager"];
 
@@ -70,8 +70,6 @@ const responseMessage = (error, fallback) =>
   error?.response?.data?.Message ??
   error?.message ??
   fallback;
-const otpOf = (result) => result?.otp ?? result?.Otp;
-const betaOf = (result) => result?.isBeta ?? result?.IsBeta ?? isBetaOtp();
 
 const readStoredRoles = () => {
   try {
@@ -178,10 +176,9 @@ function Login() {
       const id = challengeIdOf(result);
       setChallengeId(id);
       setOtpStep("otp");
-      const showBeta = betaOf(result);
-      const betaCode = otpOf(result) || (showBeta ? BETA_OTP : "");
-      setBetaHint(showBeta && betaCode ? betaCode : "");
-      if (showBeta && betaCode) setOtp(betaCode);
+      const beta = betaChallenge(result);
+      setBetaHint(beta.code);
+      if (beta.code) setOtp(beta.code);
       else setOtp("");
     } catch (error) {
       setFormError(responseMessage(error, "Unable to send OTP."));
@@ -220,10 +217,9 @@ function Login() {
     try {
       const result = await authService.requestLoginOtp({ mobileNumber: normalizeMobile(mobile) });
       setChallengeId(challengeIdOf(result));
-      const showBeta = betaOf(result);
-      const betaCode = otpOf(result) || (showBeta ? BETA_OTP : "");
-      setBetaHint(showBeta && betaCode ? betaCode : "");
-      setOtp(showBeta && betaCode ? betaCode : "");
+      const beta = betaChallenge(result);
+      setBetaHint(beta.code);
+      setOtp(beta.code);
     } catch (error) {
       setFormError(responseMessage(error, "Unable to resend OTP."));
     } finally {
@@ -261,6 +257,7 @@ function Login() {
         ...contact,
       });
       setSignup((current) => ({ ...current, challengeId: challengeIdOf(result) }));
+      setBetaHint(betaChallenge(result).code);
       setModalStep("otp");
       sent = true;
     } catch (error) {
@@ -311,6 +308,7 @@ function Login() {
     try {
       const result = await authService.requestPasswordReset({ identifier: reset.identifier.trim() });
       setReset((current) => ({ ...current, challengeId: challengeIdOf(result) }));
+      setBetaHint(betaChallenge(result).code);
       setModalStep("otp");
       await showSuccess("If the account exists, a code has been sent", "Check your email or mobile number.");
     } catch (error) {
@@ -660,7 +658,7 @@ function Login() {
                         required
                         maxLength={8}
                       />
-                      {isBetaOtp() && <small>Beta OTP: {BETA_OTP}</small>}
+                      {betaHint && <small>Beta OTP: {betaHint}</small>}
                     </label>
                     <label className="auth-field">
                       Create password
@@ -732,7 +730,7 @@ function Login() {
                         required
                         maxLength={8}
                       />
-                      {isBetaOtp() && <small>Beta OTP: {BETA_OTP}</small>}
+                      {betaHint && <small>Beta OTP: {betaHint}</small>}
                     </label>
                     <label className="auth-field">
                       New password

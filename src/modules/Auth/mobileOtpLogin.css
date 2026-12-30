@@ -106,3 +106,9 @@
   color: #694d16;
   font-size: 13px;
 }
+.otp-live {
+  margin: 0;
+  color: #4d635d;
+  font-size: 13px;
+  line-height: 1.45;
+}

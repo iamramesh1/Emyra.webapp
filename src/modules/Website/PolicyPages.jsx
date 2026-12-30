@@ -35,7 +35,7 @@ function PolicyDocument({ heading, matcher, fallback }) {
           <p style={{ whiteSpace: "pre-line" }}>{policy.description}</p>
         </section>
       )) : loaded ? fallback : null}
-      <p><Link to="/">Return to the store</Link></p>
+      <p><Link to="/" style={{ color: "var(--accent)", fontWeight: 700 }}>Return to the store</Link></p>
     </main>
   );
 }
