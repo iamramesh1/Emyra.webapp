@@ -221,6 +221,8 @@ const Checkout = () => {
 
   const createShipmentForOrder = async (orderId) => {
     try {
+      // Courier booking is done later from admin Delivery. This only checks
+      // whether a shipment row already exists for the new order.
       await shipmentService.createShipment({
         orderId: Number(orderId),
         courierName: null,
@@ -230,8 +232,7 @@ const Checkout = () => {
         remarks: "Order placed successfully",
       });
     } catch (err) {
-      // Non-fatal: the order still exists even if shipment creation lags.
-      console.warn("createShipment failed (non-fatal):", err);
+      console.warn("Shipment lookup after checkout failed (non-fatal):", err);
     }
   };
 

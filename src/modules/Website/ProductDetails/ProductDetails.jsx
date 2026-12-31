@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import {
   FaBolt,
@@ -79,6 +79,8 @@ const ProductDetails = () => {
   const [failedImage, setFailedImage] = useState("");
   const [zoomOpen, setZoomOpen] = useState(false);
   const [zoomLevel, setZoomLevel] = useState(1);
+  const [hoverZoom, setHoverZoom] = useState(null);
+  const imageButtonRef = useRef(null);
   const [reviewSummary, setReviewSummary] = useState({ productId: "", ratingAverage: 0, ratingCount: 0 });
   const [otpOpen, setOtpOpen] = useState(false);
   const [pendingBuyNow, setPendingBuyNow] = useState(false);
@@ -191,6 +193,35 @@ const ProductDetails = () => {
     setZoomOpen(true);
   };
 
+  const canHoverZoom = () =>
+    typeof window !== "undefined" && window.matchMedia("(hover: hover) and (pointer: fine) and (min-width: 1121px)").matches;
+
+  const updateHoverZoom = (event) => {
+    if (!canHoverZoom() || !activeImage || mainImageFailed) {
+      setHoverZoom(null);
+      return;
+    }
+    const frame = imageButtonRef.current;
+    if (!frame) return;
+    const rect = frame.getBoundingClientRect();
+    const lensRatio = 0.42;
+    const zoom = 2.35;
+    const lensWidth = rect.width * lensRatio;
+    const lensHeight = rect.height * lensRatio;
+    const x = Math.min(Math.max(event.clientX - rect.left, 0), rect.width);
+    const y = Math.min(Math.max(event.clientY - rect.top, 0), rect.height);
+    const lensLeft = Math.min(Math.max(x - lensWidth / 2, 0), Math.max(rect.width - lensWidth, 0));
+    const lensTop = Math.min(Math.max(y - lensHeight / 2, 0), Math.max(rect.height - lensHeight, 0));
+    setHoverZoom({
+      lensLeft,
+      lensTop,
+      lensWidth,
+      lensHeight,
+      backgroundSize: `${rect.width * zoom}px ${rect.height * zoom}px`,
+      backgroundPosition: `-${lensLeft * zoom}px -${lensTop * zoom}px`,
+    });
+  };
+
   const handleCartAction = async (buyNow = false) => {
     if (!product) return;
     if (variantSelection.usable && !selectedVariant?.id) {
@@ -280,16 +311,37 @@ const ProductDetails = () => {
       </nav>
 
       <div className="pdp-layout">
-        <section className="pdp-gallery-column" aria-label="Product images">
+        <section className={`pdp-gallery-column${hoverZoom ? " is-hover-zooming" : ""}`} aria-label="Product images">
           <div className="pdp-image-stage">
             {activeImage && !mainImageFailed ? (
               <>
-                <button className="pdp-main-image-button" type="button" onClick={openZoom} aria-label={`Zoom ${product.name} image`}>
+                <button
+                  ref={imageButtonRef}
+                  className="pdp-main-image-button"
+                  type="button"
+                  onClick={openZoom}
+                  onMouseEnter={updateHoverZoom}
+                  onMouseMove={updateHoverZoom}
+                  onMouseLeave={() => setHoverZoom(null)}
+                  aria-label={`Zoom ${product.name} image`}
+                >
                   <img className="pdp-main-image" src={activeImage} alt={product.name} onError={() => setFailedImage(activeImage)} />
+                  {hoverZoom && (
+                    <span
+                      className="pdp-hover-lens"
+                      style={{
+                        left: hoverZoom.lensLeft,
+                        top: hoverZoom.lensTop,
+                        width: hoverZoom.lensWidth,
+                        height: hoverZoom.lensHeight,
+                      }}
+                    />
+                  )}
                 </button>
                 <button className="pdp-zoom-trigger" type="button" onClick={openZoom} aria-label="Open image zoom">
                   <FaSearchPlus aria-hidden="true" />
                 </button>
+                <span className="pdp-hover-hint">Roll over image to zoom</span>
                 {galleryImages.length > 1 && (
                   <>
                     <button className="pdp-gallery-arrow pdp-gallery-prev" type="button" aria-label="Previous image" onClick={() => changeImage(activeImageIndex - 1)}>
@@ -316,11 +368,23 @@ const ProductDetails = () => {
                   aria-label={`Show product image ${index + 1}`}
                   aria-pressed={activeImage === image}
                   onClick={() => changeImage(index)}
+                  onMouseEnter={() => changeImage(index)}
                 >
                   <img src={image} alt="" />
                 </button>
               ))}
             </div>
+          )}
+          {hoverZoom && activeImage && (
+            <div
+              className="pdp-hover-zoom-pane"
+              style={{
+                backgroundImage: `url("${activeImage}")`,
+                backgroundSize: hoverZoom.backgroundSize,
+                backgroundPosition: hoverZoom.backgroundPosition,
+              }}
+              aria-hidden="true"
+            />
           )}
         </section>
 

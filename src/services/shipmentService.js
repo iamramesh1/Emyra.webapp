@@ -14,7 +14,10 @@ import { digitalApi as api } from "./apiInstances";
 // digitalApi's baseURL already ends in "/api"; ShipmentController's route
 // is "api/[controller]" -> the path appended here is just "/Shipment".
 const SHIPMENT_BASE = "/Shipment";
-const unwrap = (res) => res?.data ?? res;
+const unwrap = (res) => {
+  const body = res?.data ?? res;
+  return body?.data ?? body?.Data ?? body;
+};
 
 const shipmentService = {
   async createShipment(data) {

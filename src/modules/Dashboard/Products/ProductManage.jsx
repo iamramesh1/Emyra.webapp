@@ -8,6 +8,7 @@ import { useNavigate } from "react-router-dom";
 import env from "../../../config/env";
 import categoryService from "../../../services/categoryService";
 import { getProductStock } from "../../../services/productStock";
+import { resolveProductImageUrl } from "../../../services/productService";
 
 // ==========================================
 // CONFIG / API CLIENT
@@ -59,7 +60,7 @@ function mapProduct(p) {
     category: p.Category ?? p.category ?? "",
     trader: p.Trader ?? p.trader ?? "",
     variantType: p.VariantType ?? p.variantType ?? "None",
-    imageUrl: p.Imageurl ?? p.imageurl ?? p.ImageUrl ?? p.imageUrl ?? images[0] ?? "",
+    imageUrl: resolveProductImageUrl(p.Imageurl ?? p.imageurl ?? p.ImageUrl ?? p.imageUrl ?? images[0] ?? ""),
     // products with variations show the lowest price and the total stock
     price: hasVariants ? Math.min(...prices) : Number(p.Price ?? p.price ?? 0),
     priceIsFrom: variants.length > 1,

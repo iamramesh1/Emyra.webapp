@@ -13,6 +13,7 @@ const ProductCard = ({ product }) => {
   const [wished, setWished] = useState(false);
   const [quoteOpen, setQuoteOpen] = useState(false);
   const [imageIndex, setImageIndex] = useState(0);
+  const [hoverPreview, setHoverPreview] = useState(false);
   const [failedImage, setFailedImage] = useState("");
   const [otpOpen, setOtpOpen] = useState(false);
   const [pendingBuyNow, setPendingBuyNow] = useState(false);
@@ -31,7 +32,8 @@ const ProductCard = ({ product }) => {
   ].map((item) => typeof item === "string" ? item : item?.imageUrl ?? item?.ImageUrl ?? item?.ImagesPath ?? item?.imagesPath ?? item?.url ?? item?.Url)
     .map((item) => resolveProductImageUrl(item))
     .filter(Boolean))];
-  const activeImage = images.length ? images[imageIndex % images.length] : "";
+  const previewIndex = hoverPreview && images.length > 1 ? (imageIndex + 1) % images.length : imageIndex;
+  const activeImage = images.length ? images[previewIndex % images.length] : "";
   const imageFailed = failedImage === activeImage;
   const ratingAverage = Number(product.ratingAverage ?? product.RatingAverage ?? product.rating?.rate) || 0;
   const ratingCount = Number(product.ratingCount ?? product.RatingCount ?? product.rating?.count) || 0;
@@ -66,7 +68,11 @@ const ProductCard = ({ product }) => {
 
   return (
     <div className="product-card">
-      <div className="product-image-wrap">
+      <div
+        className="product-image-wrap"
+        onMouseEnter={() => setHoverPreview(true)}
+        onMouseLeave={() => setHoverPreview(false)}
+      >
         {category !== "General" && (
           <span className="product-badge">{category}</span>
         )}

@@ -26,7 +26,7 @@ const MAX_IMAGES = 9;        // 1 main + 8 others
 const MAX_IMAGE_MB = 5;
 const MAX_VIDEO_MB = 50;
 const MIN_IMAGE_PX = 1000;   // Amazon: longest side >= 1000px enables zoom. Lower to 500 if you must.
-const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif"];
+const IMAGE_TYPES = ["image/png", "image/jpeg", "image/jpg", "image/webp", "image/gif"];
 const HSN_REGEX = /^\d{4}(\d{2})?(\d{2})?$/;
 const SKU_REGEX = /^[A-Za-z0-9._-]{1,40}$/;
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -97,8 +97,32 @@ function getSavedProductId(response) {
 
 const unwrap = (res) => res?.data?.Data ?? res?.data?.data ?? res?.data;
 
+function apiFailed(response) {
+  const body = response?.data ?? response;
+  return body?.success === false || body?.Success === false;
+}
+
+function apiMessage(response, fallback) {
+  const body = response?.data ?? response;
+  return body?.message ?? body?.Message ?? fallback;
+}
+
+// Product files live on the media/API host. emyra.in returns the website HTML for these paths.
+function toPublicMediaUrl(url) {
+  if (typeof url !== "string" || !url.trim()) return url;
+  try {
+    const mediaOrigin = new URL(env.MEDIA_BASE_URL || env.DIGITAL_API_URL).origin;
+    const parsed = new URL(url, `${mediaOrigin}/`);
+    if (/^\/uploads\/(?:product-(?:images|videos)|landing-pages)\//i.test(parsed.pathname)) {
+      return new URL(`${parsed.pathname}${parsed.search}${parsed.hash}`, `${mediaOrigin}/`).toString();
+    }
+  } catch { /* keep the original URL */ }
+  return url;
+}
+
 // UploadTempImages must return { Data: { ImageUrls: ["https://..."] } }.
 function readImageUrls(response) {
+  if (apiFailed(response)) throw new Error(apiMessage(response, "Image upload failed."));
   const data = response?.data?.Data ?? response?.data?.data ?? response?.data ?? response;
   const urls = data?.ImageUrls ?? data?.imageUrls ?? data?.Urls ?? data?.urls;
   if (!Array.isArray(urls) || urls.some((url) =>
@@ -107,7 +131,7 @@ function readImageUrls(response) {
   )) {
     throw new Error("Image upload API must return public HTTP/HTTPS URLs or public product-image paths.");
   }
-  return urls;
+  return urls.map(toPublicMediaUrl);
 }
 
 function readImageSize(file) {
@@ -288,10 +312,10 @@ function validate(f, { needsParent, needsLeaf }) {
 
   if (!f.countryOfOrigin.trim()) e.countryOfOrigin = "Enter the country of origin.";
   if (!f.manufacturer.trim()) e.manufacturer = "Enter the manufacturer name.";
-  if (f.manufacturerContact.trim() && !PHONE_REGEX.test(f.manufacturerContact.trim())) e.manufacturerContact = "Enter a valid contact number.";
+  if (!f.manufacturerContact.trim() || !PHONE_REGEX.test(f.manufacturerContact.trim())) e.manufacturerContact = "Enter a valid contact number.";
   if (f.manufacturerEmail && !EMAIL_REGEX.test(f.manufacturerEmail)) e.manufacturerEmail = "Enter a valid email.";
   if (!f.packerName.trim()) e.packerName = "Enter the packer name.";
-  if (f.packerContact.trim() && !PHONE_REGEX.test(f.packerContact.trim())) e.packerContact = "Enter a valid contact number.";
+  if (!f.packerContact.trim() || !PHONE_REGEX.test(f.packerContact.trim())) e.packerContact = "Enter a valid contact number.";
   if (f.packerEmail && !EMAIL_REGEX.test(f.packerEmail)) e.packerEmail = "Enter a valid email.";
   return e;
 }
@@ -602,10 +626,11 @@ function ProductAdd({ companyId, onCreated, onCancel }) {
         setPhase("Creating product…");
         const payload = mapToApi(form, companyId, productImageUrls, variantImageUrls);
         const res = await api.post(`${API_BASE}/Create`, payload);
+        if (apiFailed(res)) throw new Error(apiMessage(res, "The product could not be saved."));
         p.id = getSavedProductId(res);
         const data = unwrap(res);
         p.code = data?.productCode ?? data?.ProductCode ?? null;
-        if (!p.id) throw new Error("The product was created but the API did not return its ID.");
+        if (!p.id || !p.code) throw new Error("The product was not saved. Please try again.");
       }
 
       // 3) video needs the product id
@@ -620,7 +645,13 @@ function ProductAdd({ companyId, onCreated, onCancel }) {
       setDone({ id: p.id, code: p.code });
       onCreated?.(p.id);
     } catch (err) {
-      const msg = err.response?.data?.Message ?? err.response?.data?.message ?? err.message ?? "Couldn't save the product.";
+      const body = err.response?.data;
+      const msg =
+        body?.Message ??
+        body?.message ??
+        (apiFailed(err.response) ? apiMessage(err.response, "The product could not be saved.") : null) ??
+        err.message ??
+        "Couldn't save the product.";
       setSubmitError(p.id ? `${msg} The product is saved; press "Retry upload" to finish uploading the video.` : msg);
     } finally {
       setSaving(false);
