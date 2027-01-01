@@ -1,6 +1,6 @@
 import { useState, useCallback } from "react";
 import ProductManage from "./ProductManage";
-import ProductAdd from "./ProductPage";
+import ProductAdd from "./ProductAdd";
 const MIN_IMAGE_PX = 1000;   // Amazon: longest side >= 1000px enables zoom. Lower to 500 if you must.
 // Point the sidebar "Products" item at this component.
 //   list  -> ProductManage (table, filters, Add Product button)

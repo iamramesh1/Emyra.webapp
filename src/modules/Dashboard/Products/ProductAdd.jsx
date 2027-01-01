@@ -626,7 +626,8 @@ function ProductAdd({ companyId, onCreated, onCancel }) {
         setPhase("Creating product…");
         const payload = mapToApi(form, companyId, productImageUrls, variantImageUrls);
         const res = await api.post(`${API_BASE}/Create`, payload);
-        if (apiFailed(res)) throw new Error(apiMessage(res, "The product could not be saved."));
+        const createdOk = res?.data?.Success === true || res?.data?.success === true;
+        if (!createdOk || apiFailed(res)) throw new Error(apiMessage(res, "The product could not be saved."));
         p.id = getSavedProductId(res);
         const data = unwrap(res);
         p.code = data?.productCode ?? data?.ProductCode ?? null;
@@ -639,7 +640,9 @@ function ProductAdd({ companyId, onCreated, onCancel }) {
         const fd = new FormData();
         fd.append("productId", String(p.id));
         fd.append("video", form.video);
-        await api.post(`${API_BASE}/UploadVideo`, fd);
+        const videoRes = await api.post(`${API_BASE}/UploadVideo`, fd);
+        if (apiFailed(videoRes) || !(videoRes?.data?.Success === true || videoRes?.data?.success === true))
+          throw new Error(apiMessage(videoRes, "The product video could not be saved."));
         p.video = true;
       }
       setDone({ id: p.id, code: p.code });
@@ -1000,7 +1003,7 @@ function ProductAdd({ companyId, onCreated, onCancel }) {
             <h3 style={{ fontSize: 15, margin: "20px 0 12px" }}>Manufacturer</h3>
             <div style={grid3}>
               <Field id="manufacturer" label="Name" required error={errFor("manufacturer")}>{input("manufacturer")}</Field>
-              <Field id="manufacturerContact" label="Contact number" error={errFor("manufacturerContact")}>{input("manufacturerContact", { placeholder: "+91 98xxxxxxxx" })}</Field>
+              <Field id="manufacturerContact" label="Contact number" required error={errFor("manufacturerContact")}>{input("manufacturerContact", { placeholder: "+91 98xxxxxxxx" })}</Field>
               <Field id="manufacturerEmail" label="Email" error={errFor("manufacturerEmail")}>{input("manufacturerEmail", { type: "email" })}</Field>
             </div>
             <div style={{ marginTop: 16 }}>
@@ -1009,7 +1012,7 @@ function ProductAdd({ companyId, onCreated, onCancel }) {
             <h3 style={{ fontSize: 15, margin: "20px 0 12px" }}>Packer</h3>
             <div style={grid3}>
               <Field id="packerName" label="Name" required error={errFor("packerName")}>{input("packerName")}</Field>
-              <Field id="packerContact" label="Contact number" error={errFor("packerContact")}>{input("packerContact", { placeholder: "+91 98xxxxxxxx" })}</Field>
+              <Field id="packerContact" label="Contact number" required error={errFor("packerContact")}>{input("packerContact", { placeholder: "+91 98xxxxxxxx" })}</Field>
               <Field id="packerEmail" label="Email" error={errFor("packerEmail")}>{input("packerEmail", { type: "email" })}</Field>
             </div>
             <div style={{ marginTop: 16 }}>

@@ -251,14 +251,17 @@ function ProductManage({ onAdd, onEdit }) {
   const handleDelete = async (product) => {
     setDeleting(true);
     try {
-      await api.delete(`${API_BASE}/Delete/${product.id}`);
+      const deleted = await api.delete(`${API_BASE}/Delete/${product.id}`);
+      if (deleted?.data?.Success === false || deleted?.data?.success === false) {
+        throw new Error(deleted?.data?.Message ?? deleted?.data?.message ?? "Couldn't delete the product.");
+      }
       notify("Product deleted.");
       setDeleteTarget(null);
       if (products.length === 1 && page > 1) setPage((p) => p - 1);   // last row on the page -> go back one page
       else await fetchProducts();
     } catch (err) {
       console.error("handleDelete failed:", err);
-      notify(apiMessage(err, "Couldn't delete the product."), "error");
+      notify(err.message && !err.response ? err.message : apiMessage(err, "Couldn't delete the product."), "error");
     } finally {
       setDeleting(false);
     }
@@ -267,12 +270,15 @@ function ProductManage({ onAdd, onEdit }) {
   const runAction = async (product, request, okMessage, failMessage) => {
     setBusyId(product.id);
     try {
-      await request();
+      const result = await request();
+      if (result?.data?.Success === false || result?.data?.success === false) {
+        throw new Error(result?.data?.Message ?? result?.data?.message ?? failMessage);
+      }
       notify(okMessage);
       await fetchProducts();
     } catch (err) {
       console.error(failMessage, err);
-      notify(apiMessage(err, failMessage), "error");
+      notify(err.message && !err.response ? err.message : apiMessage(err, failMessage), "error");
     } finally {
       setBusyId(null);
     }
